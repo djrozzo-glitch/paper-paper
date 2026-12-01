@@ -18,6 +18,8 @@
     font-family: 'IM Fell English', Georgia, serif; color: #fff6e4; pointer-events: none; }
   .ui h1 { margin: 0; font-weight: 400; font-size: 24px; line-height: 1.05; text-shadow: 0 1px 4px #2a1a38; }
   .moods { display: flex; gap: 4px; pointer-events: auto; flex-wrap: wrap; max-width: 60vw; }
+  #chapters { display: contents; }
+  .moods button:disabled { opacity: .45; cursor: default; }
   .moods button { font: italic 13px/1 'IM Fell English', Georgia, serif; color: #3a2440; background: rgba(244, 231, 201, .85); border: 0; border-radius: 4px; padding: 6px 9px;
     min-height: 30px; cursor: pointer; box-shadow: 0 1px 4px rgba(40, 20, 50, .3); }
   .moods button[aria-pressed=true] { background: #7a4a78; color: #fff6e4; }
@@ -43,7 +45,7 @@
     border-radius: 5px; padding: 9px 12px; font: 14px/1.35 'IM Fell English', Georgia, serif; box-shadow: 0 2px 10px rgba(40, 20, 50, .4); border-left: 4px solid #7a4a78;
     display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: end; }
   #dlg[hidden] { display: none; }
-  #dlg b:first-child { grid-column: 1 / -1; color: #7a4a78; font-size: 14px; }
+  #dlgName { grid-column: 1 / -1; color: #7a4a78; font-size: 14px; }
   #dlg p { margin: 0; }
   #dlg button { font: italic 14px 'IM Fell English', Georgia, serif; background: #7a4a78; color: #fff6e4; border: 0; border-radius: 4px; padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
   #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 12px); transform: translate(-50%, -12px); opacity: 0; transition: .3s; pointer-events: none; background: #7a4a78; color: #fff6e4;
@@ -66,23 +68,18 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/", "papercraft/": "./" } }</script>
 </head>
 <body>
-<div id="loading">Раскладываем деревню…</div>
+<div id="loading">Раскладываем книгу…</div>
 <div class="ui">
-  <h1>Thimblewick</h1>
-  <nav class="moods" aria-label="Время суток">
-    <button data-m="golden">Закат</button><button data-m="dusk" aria-pressed="true">Сумерки</button><button data-m="night">Ночь</button><button id="bookBtn">Сложить книгу</button>
-  </nav>
+  <h1 id="town">Thimblewick</h1>
+  <nav class="moods" aria-label="Главы"><span id="chapters"></span><button id="bookBtn">Сложить книгу</button></nav>
 </div>
 <details id="quest" hidden><summary id="qgoal"></summary><ul id="qlist"></ul></details>
-<div id="dlg" hidden role="dialog" aria-live="polite"><b>Волшебник Мелвин</b><p id="dlgText"></p><button id="dlgBtn">Понял</button></div>
+<div id="dlg" hidden role="dialog" aria-live="polite"><b id="dlgName">Волшебник Мелвин</b><p id="dlgText"></p><button id="dlgBtn">Понял</button></div>
 <div id="toast" role="status"></div>
 <div id="stick" hidden><i></i></div>
 <div class="hint" id="hint">WASD / стрелки — идти · тяни мышью — осмотреться · клик по сцене — сложить книгу</div>
 <script>
-{ for (const b of document.querySelectorAll('.moods button[data-m]')) b.addEventListener('click', () => {
-    if (!window.__village) return; window.__village.setMood(b.dataset.m);
-    for (const o of document.querySelectorAll('.moods button[data-m]')) o.setAttribute('aria-pressed', String(o === b)); });
-  if (new URLSearchParams(location.search).has('capture')) for (const el of document.querySelectorAll('.ui, #toast')) el.remove(); }
+{ if (new URLSearchParams(location.search).has('capture')) for (const el of document.querySelectorAll('.ui, #toast')) el.remove(); }
 </script>
 <script type="module" src="./scene.js"></script>
 </body>

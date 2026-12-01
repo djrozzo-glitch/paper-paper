@@ -23,6 +23,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const HERO = {};
 
+// ---- chapters: #level-N in the address (or the last chapter played) picks the town; each lives in its own module ----
+const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const LEVEL = (() => { const m = /level-(\d)/.exec(location.hash); const v = m ? +m[1] : +(LS.get('thimble-level') || 1); return Math.min(3, Math.max(1, v || 1)); })();
+const UNLOCKED = Math.max(LEVEL, +(LS.get('thimble-unlocked') || 1));
+LS.set('thimble-level', LEVEL); LS.set('thimble-unlocked', UNLOCKED);
+const goLevel = (n) => { LS.set('thimble-level', n); LS.set('thimble-unlocked', Math.max(n, UNLOCKED)); location.hash = 'level-' + n; location.reload(); };
+const LVMOD = LEVEL > 1 ? (await import(`./level${LEVEL}.js`)).default : null;
+
 const C = {
   ground: '#c6c29f', moss: '#b2b78f', mossWarm: '#cdbf9f', lane: '#e8d8bb', laneDark: '#c9b493', earth: '#9a7655',
   plum: '#7a4a78', teal: '#3f7d80', slate: '#56679a', rose: '#a8506a',
@@ -50,17 +58,25 @@ const ITEMS = [
   { id: 'bell', name: 'Сонный колокольчик', at: [18.5, -18], hint: 'под домом-поганкой — сложи книгу', col: '#9fd8d2', hidden: true },
 ];
 const HERO_AT = (() => { const p = LANE.pts.reduce((a, b) => (Math.abs(b[1] + 0.5) < Math.abs(a[1] + 0.5) ? b : a)); return [p[0] + 0.3, p[1]]; })();
+const LVL = LVMOD ? LVMOD.config : {
+  town: 'Thimblewick', chapter: 'Глава I · Закат', mood: 'golden', ground: C.ground, heroAt: HERO_AT, items: ITEMS,
+  view: { pitch: 48, dist: 56, target: [-1, 1.5, -10] }, focus: [0, 1.2, -8], bounds: { x0: -46, x1: 46, z0: -50, z1: 26 },
+  walkArea: { x0: -18, x1: 19, z0: -23, z1: 5 }, camBox: { x0: -5, x1: 4, z0: -14, z1: -6 },
+  npc: { at: WIZARD_AT, art: 'wizard', name: 'Волшебник Мелвин', where: 'Найди волшебника у башни', yaw: 0.3, scale: 1.35, sparks: [-15.5, 9, -21.5],
+    intro: 'Ах, путник! Я — волшебник Мелвин. Мне нужны восемь вещей для зелья. Пять светятся по деревне, а три спрятаны под домами — их видно, только если <b>сложить книгу</b>.',
+    finish: 'Всё здесь! Смотри — <i>звёзды, в котёл!</i>', done: 'Звёздное зелье готово! Оно открывает портал — за ним город на каналах, где погасли все фонари.', goal: 'Зелье сварено!' },
+};
 const moods = { ...MOODS, dusk: { ...MOODS.dusk, post: { ...MOODS.dusk.post, haze: '#9a88b6', shadowTint: '#2a1e4a' } },
   golden: { ...MOODS.golden, post: { ...MOODS.golden.post, haze: '#d8b48c' } } };
-const H = createHarness({ ground: C.ground, mood: 'dusk', moods, view: { pitch: 48, dist: 56, target: [-1, 1.5, -10] }, focus: [0, 1.2, -8], bounds: { x0: -46, x1: 46, z0: -50, z1: 26 }, play: true,
-  walkArea: { x0: -18, x1: 19, z0: -23, z1: 5 }, camBox: { x0: -5, x1: 4, z0: -14, z1: -6 }, subject: HERO_AT });
+const H = createHarness({ ground: LVL.ground, mood: LVL.mood, moods: { ...moods, ...(LVL.moods || {}) }, view: LVL.view, focus: LVL.focus, bounds: LVL.bounds, play: true,
+  walkArea: LVL.walkArea, camBox: LVL.camBox, subject: LVL.heroAt });
 const { walk, flags } = H;
 let RES = 1;
 const popup = (pts, paint, o = {}) => H.popup(pts, paint, { res: RES, ...o });
 
 // ---- the printed ground ------------------------------------------------------------------------------------------
 const gardens = [[13.5, -3.5, 6, 4, 0.25], [-14, -9, 5, 3.6, -0.3]];
-H.printGround(({ g, ppu, X, Z, rnd, washes, torn, bandOf, ribbon, drifts }) => {
+const groundL1 = ({ g, ppu, X, Z, rnd, washes, torn, bandOf, ribbon, drifts }) => {
   washes([C.moss, C.moss, C.mossWarm, '#b9b49a', C.mossWarm]);
   // garden plots: torn dark earth with ridged rows
   for (const [fx, fz, fw, fd, fa] of gardens) {
@@ -91,13 +107,17 @@ H.printGround(({ g, ppu, X, Z, rnd, washes, torn, bandOf, ribbon, drifts }) => {
   g.restore();
   // a fairy ring of tiny printed toadstools in the meadow
   for (const [fx, fz, fr] of [[-13.5, 1.5, 2.0], [16, -24, 1.6]]) for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283 + rnd() * 0.15, x = fx + Math.cos(a) * fr, z = fz + Math.sin(a) * fr * 0.8; g.fillStyle = P2.rgba(C.cream, 0.85); g.beginPath(); g.arc(X(x), Z(z), (0.13 + rnd() * 0.08) * ppu, 0, 7); g.fill(); g.fillStyle = P2.rgba(C.red, 0.7); g.beginPath(); g.arc(X(x), Z(z) - 0.06 * ppu, 0.08 * ppu, 0, 7); g.fill(); }
-  // a ring of gold dots printed round each quest item, so the eye finds it
-  for (const it of ITEMS) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, x = it.at[0] + Math.cos(a) * 1.25, z = it.at[1] + Math.sin(a) * 1.0; g.fillStyle = P2.rgba(C.gold, 0.8); g.beginPath(); g.arc(X(x), Z(z), 0.09 * ppu, 0, 7); g.fill(); }
   // grass ticks and tiny lilac and cream flowers gathered in drifts
   drifts((x, y) => {
     if (rnd() < 0.72) { g.strokeStyle = P2.rgba(rnd() < 0.5 ? '#6a7a52' : '#8a9660', 0.7); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 5 - rnd() * 5); g.stroke(); }
     else { g.fillStyle = rnd() < 0.5 ? '#f3e6c8' : '#a98bd0'; for (let q = 0; q < 5; q++) { const t = q / 5 * 6.283; g.beginPath(); g.arc(x + Math.cos(t) * 2.2, y + Math.sin(t) * 2.2, 1.6, 0, 7); g.fill(); } }
   });
+};
+H.printGround((a) => {
+  (LVMOD ? LVMOD.ground : groundL1)(a);
+  // a ring of gold dots printed round each quest item, so the eye finds it
+  const { g, ppu, X, Z } = a;
+  for (const it of LVL.items) for (let k = 0; k < 14; k++) { const t = k / 14 * 6.283, x = it.at[0] + Math.cos(t) * 1.25, z = it.at[1] + Math.sin(t) * 1.0; g.fillStyle = P2.rgba(C.gold, 0.8); g.beginPath(); g.arc(X(x), Z(z), 0.09 * ppu, 0, 7); g.fill(); }
 });
 
 // ---- prints --------------------------------------------------------------------------------------------------------
@@ -386,7 +406,7 @@ const heroModel = () => {
 
 // ---- placement ----------------------------------------------------------------------------------------------------
 const keepOut = [], mark = (x, z, r) => keepOut.push([x, z, r]);
-const onLane = (x, z, m = 0) => LANE.dist(x, z) < 1.9 + m || SIDE.dist(x, z) < 1.6 + m || Math.hypot(x - GREEN.x, (z - GREEN.z) / 0.82) < GREEN.r + 0.6 + m;
+const onLane = LVMOD ? LVMOD.onPath : (x, z, m = 0) => LANE.dist(x, z) < 1.9 + m || SIDE.dist(x, z) < 1.6 + m || Math.hypot(x - GREEN.x, (z - GREEN.z) / 0.82) < GREEN.r + 0.6 + m;
 const free = (x, z, m = 0) => !onLane(x, z, m) && keepOut.every(([hx, hz, r]) => Math.hypot(x - hx, z - hz) > r + m);
 const BEHAVIOUR = { cat: 'pet', rabbit: 'shy', hedgehog: 'graze' };
 const ORDER = ['bush', 'bells', 'fern', 'rock', 'runestone', 'crystal', 'fence', 'barrel', 'crate', 'pumpkin', 'toadstool', 'glowcaps', 'cauldron', 'cat', 'rabbit', 'hedgehog'];
@@ -409,11 +429,13 @@ function group(x, z, kinds, size = 1, ok = free) {
   });
 }
 
+const CTX = { H, P2, D, S, M, C, K, LIFE, BEHAVIOUR, GLOWS, ORDER, popup, place, group, bush, mark, free, onLane, sheet, windows, door, roofPrint, frontPrint, gablePrint,
+  crownTree, spireTree, mound, makeCard, boxFold, prismFold, layeredCard, walk: H.walk, rnd: () => rnd(), between: (a, b) => between(a, b), setRes: (r) => { RES = r; } };
 if (flags.TEST) {
   { const doll = heroModel(); H.setHero(popup(null, null, { node: doll, height: 3.1, x: 2, z: -4, sway: 0.2, scale: 1.25 }), { stride: doll.userData.stride }); H.onStep((t, dt) => doll.userData.update(Math.max(0, dt))); }
   popup(...K.tree(), { x: -3, z: -8, cross: true, sway: 0.8 }); bush(6.5, -6); place('crystal', -1, -2.5); place('toadstool', 4.5, -2);
   cottage(9, -11, -0.3, { w: 4.8, d: 3.8, wallH: 3.4, roofH: 2.6, roof: C.plum, seed: 79 });
-} else buildWorld();
+} else if (LVMOD) { LVMOD.build(CTX); commonWorld(LVMOD.fill(CTX)); } else { buildWorld(); commonWorld(fill1()); }
 
 function buildWorld() {
   // landmarks, by hand
@@ -441,12 +463,24 @@ function buildWorld() {
   { place('owl', -17, -16, { solid: 0.4 }); mark(-17, -16, 1); }
   { place('sign', 12.4, 6.4, { yaw: -0.35, solid: 0.3 }); mark(12.4, 6.4, 1.2); }
   place('cat', GREEN.x - 4.3, GREEN.z + 1.9);   // on the bench's foot: she wanders off when he comes near
-  for (const it of ITEMS) if (!it.hidden) mark(it.at[0], it.at[1], 2.2);
-  mark(WIZARD_AT[0], WIZARD_AT[1], 2.2);
   // nested hills at the far edge, never walked on
   for (const [hx, hz, col] of [[-30, -36, '#5f7a7a'], [-4, -40, '#6a6488'], [24, -36, '#5f7a6a']]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, col), { x: hx + (k - 1) * 1.2, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
+}
 
-  // the hero, at the meadow gate on the lane
+// what fills the gaps between landmarks, per town: groups of dressing, trees, small pieces, the blurred front row
+function fill1() { return {
+  dress: ['bush', 'bush', 'bells', 'fern', 'rock', 'rock', 'toadstool', 'glowcaps', 'crystal', 'barrel', 'pumpkin', 'rabbit', 'hedgehog', 'runestone', 'crate'],
+  cap: { rabbit: 3, hedgehog: 2, runestone: 2, barrel: 3, pumpkin: 3, crate: 2, bells: 6, crystal: 5 },
+  small: ['fern', 'toadstool', 'fern', 'rock', 'glowcaps'],
+  tree: (t, x, z) => { if (t >= 0.3 && t < 0.5) LIFE.flowers.push([x, z]); return t < 0.3 ? K.spire() : t < 0.5 ? K.blossom() : K.tree(); },
+  front: [[-1.05, 5.2, 2.0, 'tree'], [-0.4, 6.7, 1.8, 'bush'], [1.05, 7.2, 2.0, 'blossom'], [0.3, 8.4, 1.5, 'bush']],
+}; }
+function commonWorld(F) {
+  const HERO_AT = LVL.heroAt;
+  for (const it of LVL.items) if (!it.hidden) mark(it.at[0], it.at[1], 2.2);
+  mark(LVL.npc.at[0], LVL.npc.at[1], 2.2);
+
+  // the hero
   HERO.doll = heroModel(); const doll = HERO.doll, hero = HERO.handle = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
   H.setHero(hero, { stride: doll.userData.stride });
   H.onStep((t, dt) => doll.userData.update(Math.max(0, dt)));
@@ -458,8 +492,7 @@ function buildWorld() {
   const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
   const lush = (x, z) => 0.5 + 0.24 * Math.sin(x * 0.12 + ph[0]) * Math.sin(z * 0.14 + ph[1]) + 0.16 * Math.sin(x * 0.21 + z * 0.15 + ph[2]) + 0.1 * Math.sin(x * 0.05 - z * 0.31 + ph[3]) + (Math.abs(x) > 18 || z < -30 ? 0.12 : 0);
   const trees = [], placed = [];
-  const DRESS = ['bush', 'bush', 'bells', 'fern', 'rock', 'rock', 'toadstool', 'glowcaps', 'crystal', 'barrel', 'pumpkin', 'rabbit', 'hedgehog', 'runestone', 'crate'];
-  const CAP = { rabbit: 3, hedgehog: 2, runestone: 2, barrel: 3, pumpkin: 3, crate: 2, bells: 6, crystal: 5 }, used = {};
+  const DRESS = F.dress, CAP = F.cap, used = {};
   const kindsFor = (n) => { const out = []; n = Math.min(n, [...new Set(DRESS)].filter((k) => (used[k] || 0) < (CAP[k] ?? Infinity)).length); while (out.length < n) { const k = DRESS[Math.floor(rnd() * DRESS.length)]; if (!out.includes(k) && (used[k] || 0) < (CAP[k] ?? Infinity)) { out.push(k); used[k] = (used[k] || 0) + 1; } } return out; };
   const corridor = (x, z) => z > HERO_AT[1] - 1 && z < HERO_AT[1] + 16 && Math.abs(x - HERO_AT[0]) < 7 + (z - HERO_AT[1]) * 0.35;
   const fillGroups = (see) => { for (let gz = -42; gz <= 18; gz += 3.4) for (let gx = -42; gx <= 42; gx += 3.4) {
@@ -469,8 +502,7 @@ function buildWorld() {
     placed.push([x, z]);
     if (l > 0.55 && free(x, z, 1.8) && !corridor(x, z) && trees.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > 4.8)) {
       trees.push([x, z]); const t = rnd();
-      popup(...(t < 0.3 ? K.spire() : t < 0.5 ? K.blossom() : K.tree()), { x, z, cross: true, sway: 0.7 });
-      if (t >= 0.3 && t < 0.5) LIFE.flowers.push([x, z]);
+      popup(...F.tree(t, x, z), { x, z, cross: true, sway: 0.7 });
     } else if (free(x, z, 1.0)) group(x, z, kindsFor(4 + Math.floor(rnd() * 3)), 1.1);
   } };
   fillGroups(H.inFrame);
@@ -479,13 +511,13 @@ function buildWorld() {
     const x = gx + (rnd() - 0.5) * 1.6, z = gz + (rnd() - 0.5) * 1.6, l = lush(x, z);
     if (!see(x, z, 0.05, 1) || l < 0.3 || !free(x, z, 0.4) || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.9)) continue;
     placed.push([x, z]);
-    const k = ['fern', 'toadstool', 'fern', 'rock', 'glowcaps'][Math.floor(rnd() * 5)];
+    const k = F.small[Math.floor(rnd() * F.small.length)];
     place(k, x, z, { yaw: (rnd() - 0.5) * 0.7, scale: 0.65 + rnd() * 0.25 });
   } };
   fillSmall(H.inFrame);
   // big blurred pieces across the bottom edge
   rnd = P2.rng(303);
-  for (const [sx, dz, s, kind] of [[-1.05, 5.2, 2.0, 'tree'], [-0.4, 6.7, 1.8, 'bush'], [1.05, 7.2, 2.0, 'blossom'], [0.3, 8.4, 1.5, 'bush']]) {
+  for (const [sx, dz, s, kind] of F.front) {
     const p = H.groundAt(sx, -1); if (!p) continue;
     const x = p.x, z = p.z + dz;
     if (kind === 'bush') bush(x, z, { scale: s }); else popup(...K[kind](), { x, z, cross: true, scale: s, sway: 0.6 });
@@ -498,16 +530,17 @@ function buildWorld() {
 let life;
 if (!flags.TEST) {
   life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
+  if (LVMOD?.life) LVMOD.life(life, CTX); else {
   life.fallers({ count: 28, cut: 'petal', colors: [C.blossom, '#f6d6de', C.cream], size: [0.16, 0.24], land: 9, fall: [0.5, 0.9] });
   life.flyers({ count: 18, colors: ['#fff2a8', '#ffe07a'], glow: 1, anchors: LIFE.flowers.slice(0, 14), roam: 2.4, height: [0.4, 1.6], day: 0.4, night: 1 });
   life.flyers({ count: 6, colors: [C.lilac, '#f3e6c8'], anchors: LIFE.flowers.slice(0, 6), roam: 1.4, day: 1, night: 0.3 });
   life.puffs({ at: LIFE.chimneys, perEmitter: 2, life: 3.5, rise: 0.45, size: [0.12, 0.24], colors: ['#ece2d6', '#e2d8e6'], day: 1, night: 1 });
   life.flock({ size: 4, height: 3.6, colors: ['#3a2c48', '#4a3a58'], every: 22, day: 0.6, night: 1 });
   life.cloudShadows({ count: 3 });
+  }
   for (const [h, behaviour] of LIFE.creatures) life.critter(h.group, { behaviour, hero: H.hero?.group.position, walk: H.walk, roam: 1.2 });
   const NIGHT = { night: 1, dusk: 0.6, golden: 0.1 };
-  life.setNight(NIGHT[flags.MOOD] ?? 0);
-  window.__village = { setMood(m) { H.mixMood(m); life.setNight(NIGHT[m] ?? 0); } };
+  life.setNight(NIGHT[LVL.mood] ?? 0);
   life.reset(H.target);
   H.onStep((t, dt) => life.update(dt, H.target));
   H.onRestart(() => life.reset(H.target));
@@ -534,6 +567,7 @@ if (!flags.TEST) {
       g.fillStyle = ink('#7a4a78', 'print'); for (let k = 0; k < 5; k++) D.rect(g, -0.32, 0.3 + k * 0.18, k % 2 ? 0.5 : 0.62, 0.05); g.fillStyle = ink('#f2b64a', 'print'); star(g, 0.25, 0.2, 0.1); }, { w: 1.2, h: 1.45, name: 'spell page' }),
     bell: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#3f6a4a'); D.rect(g, -0.04, 0, 0.08, 1.3, 0.03); D.rect(g, -0.04, 1.22, 0.4, 0.07, 0.03);
       g.fillStyle = ink('#9fd8d2'); D.poly(g, [[0.1, 0.55], [0.56, 0.55], [0.46, 1.0], [0.2, 1.0]]); D.ell(g, 0.33, 1.02, 0.14, 0.1); g.fillStyle = ink('#f2c25a', 'print'); D.ell(g, 0.33, 0.5, 0.07, 0.07); }, { w: 1.3, h: 1.4, name: 'sleepy bell' }),
+    ...(LVMOD?.art ? LVMOD.art({ ...CTX, star }) : {}),
     wizard: () => P2.drawnPiece((g, ink) => {
       g.fillStyle = ink('#7a5236'); D.rect(g, 0.95, 0, 0.1, 3.6, 0.04); g.fillStyle = ink(C.crystal); D.poly(g, [[0.84, 3.6], [1.16, 3.6], [1.1, 3.9], [1.0, 4.05], [0.9, 3.9]]);
       g.fillStyle = ink('#4a3a7a'); D.poly(g, [[-0.85, 0], [0.85, 0], [0.45, 2.55], [-0.45, 2.55]]);
@@ -547,7 +581,8 @@ if (!flags.TEST) {
       g.fillStyle = ink(C.gold, 'print'); star(g, 0, 3.4, 0.1); star(g, -0.3, 1.0, 0.09); star(g, 0.25, 0.55, 0.08); D.rect(g, -0.4, 3.1, 0.8, 0.07);
     }, { w: 2.6, h: 4.5, name: 'wizard' }),
   };
-  const wiz = popup(...ART.wizard(), { x: WIZARD_AT[0], z: WIZARD_AT[1], yaw: 0.3, solid: 0.7, sway: 0.25, scale: 1.35 }); H.glowing(wiz.group);
+  const ITEMS = LVL.items, NPC = LVL.npc, WIZARD_AT = NPC.at;
+  const wiz = popup(...ART[NPC.art](), { x: WIZARD_AT[0], z: WIZARD_AT[1], yaw: NPC.yaw ?? 0.3, solid: 0.7, sway: 0.25, scale: NPC.scale ?? 1.35 }); H.glowing(wiz.group);
   H.lamp(WIZARD_AT[0] + 0.8, 3.6, WIZARD_AT[1] + 0.6, 0.9, 9);
   for (const it of ITEMS) { it.h = popup(...glowAll(ART[it.id](), '#ffffff'), { x: it.at[0], z: it.at[1], yaw: (rnd() - 0.5) * 0.4, sway: 0.9, scale: 1.7 }); H.glowing(it.h.group); }
   // beacons: a soft light column, a halo, a pool of light on the ground and rising sparks, so every item reads from afar
@@ -590,9 +625,14 @@ if (!flags.TEST) {
     if (!open && !stash) { stash = H.walk.solids.splice(0); }
     else if (open && stash) {
       H.walk.solids.push(...stash); stash = null;
+      // if a house rose round him, step him to the nearest free spot (spiralling out from where he stands)
       const hp = H.heroPos;
-      for (const q of H.walk.solids) if (!q.seg) { const dx = hp.x - q.x, dz = hp.z - q.z, d = Math.hypot(dx, dz);
-        if (d < q.r + 0.4) { const k = (q.r + 0.6) / (d || 1); hp.x = q.x + (d ? dx : 1) * k; hp.z = q.z + (d ? dz : 0) * k; } }
+      if (H.walk.why(hp.x, hp.z)) {
+        let best = null;
+        for (let r = 0.5; r < 8 && !best; r += 0.35) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, x = hp.x + Math.cos(a) * r, z = hp.z + Math.sin(a) * r;
+          if (!H.walk.why(x, z)) { best = [x, z]; break; } }
+        if (best) { hp.x = best[0]; hp.z = best[1]; }
+      }
     }
     const b = document.getElementById('bookBtn'); if (b) b.textContent = open ? 'Сложить книгу' : 'Раскрыть книгу';
   });
@@ -608,21 +648,24 @@ if (!flags.TEST) {
   const got = () => ITEMS.filter((i) => i.taken).length;
   const renderList = () => {
     ui.list.innerHTML = ITEMS.map((i) => `<li class="${i.taken ? 'got' : ''}"><i style="--c:${i.col}"></i>${i.name}</li>`).join('');
-    ui.goal.textContent = state.done ? 'Зелье сварено!' : !state.met ? 'Найди волшебника у башни' : got() === ITEMS.length ? 'Всё собрано — к волшебнику!' : `Собрано ${got()} из ${ITEMS.length}`;
+    ui.goal.textContent = state.done ? NPC.goal : !state.met ? NPC.where : got() === ITEMS.length ? (NPC.back ?? 'Всё собрано — к волшебнику!') : `Собрано ${got()} из ${ITEMS.length}`;
   };
   let toastT = 0;
   const toast = (msg) => { if (!ui.toast) return; ui.toast.textContent = msg; ui.toast.classList.add('on'); toastT = 2.6; };
   const say = (html, btn, act) => { ui.text.innerHTML = html; ui.btn.textContent = btn; ui.btn.onclick = act; ui.dlg.hidden = false; };
   const close = () => { ui.dlg.hidden = true; state.dismissed = true; };
   const talk = () => {
-    if (state.done) return say('Звёздное зелье готово, и Thimblewick снова светится. Спасибо, юный маг!', 'Сыграть ещё раз', () => location.reload());
-    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Мне нужны восемь вещей для зелья. Пять светятся по деревне, а три спрятаны под домами — их видно, только если <b>сложить книгу</b>.', 'Уже иду!', close); }
+    if (state.done) return LEVEL < 3 ? say(NPC.done, `Глава ${['I', 'II', 'III'][LEVEL]} →`, () => goLevel(LEVEL + 1)) : say(NPC.done, 'Сыграть сначала', () => goLevel(1));
+    if (!state.met) { state.met = true; renderList(); return say(NPC.intro, 'Уже иду!', close); }
     if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}. ` + left.slice(0, 2).map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + (left.length > 2 ? '; остальное — потом.' : '.'), 'Понял', close); }
     state.done = true; renderList();
-    say('Всё здесь! Смотри — <i>звёзды, в котёл!</i>', 'Ура!', close);
-    state.fireworks = 7; HERO.doll?.userData.cheer(); H.mixMood('night'); life.setNight(1);
-    for (const b of document.querySelectorAll('.moods button[data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
+    say(NPC.finish, 'Ура!', close);
+    state.fireworks = 7; HERO.doll?.userData.cheer();
+    if (LVMOD?.finale) LVMOD.finale({ ...CTX, life, fx }); else { H.mixMood('dusk'); life.setNight(0.6); }
   };
+  document.title = `${LVL.town} — ${LVL.chapter}`; $('town').textContent = LVL.town; $('dlgName').textContent = NPC.name;
+  $('chapters').innerHTML = ['Закат', 'Сумерки', 'Ночь'].map((n, i) => `<button data-l="${i + 1}" ${i + 1 === LEVEL ? 'aria-pressed="true"' : ''} ${i + 1 > UNLOCKED ? 'disabled title="Ещё закрыто"' : ''}>${['I', 'II', 'III'][i]} · ${n}</button>`).join('');
+  for (const b of $('chapters').querySelectorAll('button')) b.addEventListener('click', () => { if (+b.dataset.l !== LEVEL) goLevel(+b.dataset.l); });
   ui.btn.onclick = close; renderList(); $('quest').hidden = false; if (innerWidth > 900 && !matchMedia('(pointer: coarse)').matches) $('quest').open = true;
 
   H.onStep((t, dt) => {
@@ -636,7 +679,7 @@ if (!flags.TEST) {
     if (dw > 4.6 && state.near) { state.near = false; ui.dlg.hidden = true; }
     if (toastT > 0 && (toastT -= dt) <= 0) ui.toast?.classList.remove('on');
     if (state.fireworks > 0) { state.t += dt; if (state.t > 0.45) { state.t = 0; state.fireworks -= 0.45;
-      fx.spawn([-15.5 + (rnd() - 0.5) * 6, 9 + rnd() * 4, -21.5 + (rnd() - 0.5) * 4], { count: 40, speed: 1.4 });
+      fx.spawn([NPC.sparks[0] + (rnd() - 0.5) * 6, NPC.sparks[1] + rnd() * 4, NPC.sparks[2] + (rnd() - 0.5) * 4], { count: 40, speed: 1.4 });
       if (state.fireworks <= 0) setTimeout(() => { state.near && talk(); }, 400); } }
   });
 
