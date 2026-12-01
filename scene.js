@@ -33,11 +33,20 @@ const D = P2.draw2, S = P2.shade, M = P2.mix;
 const LANE = P2.pathLine([[15, 18], [11, 8], [7.5, 3], [5, -2], [1.5, -6], [0, -9], [-3, -13], [-5, -17], [-9.5, -20], [-13, -24], [-15, -30]]);
 const SIDE = P2.pathLine([[1, -8], [5, -10.5], [9, -11], [13, -13.5], [16.5, -16]]);
 const GREEN = { x: 0, z: -9, r: 5.2 };
+// the quest: the wizard by his tower wants five things for a star potion, hidden round the village
+const WIZARD_AT = [-6.8, -21.2];
+const ITEMS = [
+  { id: 'crystal', name: 'Лунный кристалл', at: [-14.8, -2.6], hint: 'на поляне кристаллов, на западе', col: '#e9e2a8' },
+  { id: 'starcap', name: 'Звёздная поганка', at: [-13.5, 1.5], hint: 'в ведьмином кольце у луга', col: '#4f8fb0' },
+  { id: 'pumpkin', name: 'Золотая тыква', at: [16.5, -1.2], hint: 'у огорода за сливовым домом, на востоке', col: '#f2b64a' },
+  { id: 'feather', name: 'Перо совы', at: [-15.4, -13.8], hint: 'у старой совы, за серым домом', col: '#c9a27a' },
+  { id: 'fruit', name: 'Фонарь-плод', at: [14.6, -20.6], hint: 'у дома-поганки, на северо-востоке', col: '#ffc65a' },
+];
 const HERO_AT = (() => { const p = LANE.pts.reduce((a, b) => (Math.abs(b[1] + 0.5) < Math.abs(a[1] + 0.5) ? b : a)); return [p[0] + 0.3, p[1]]; })();
 const moods = { ...MOODS, dusk: { ...MOODS.dusk, post: { ...MOODS.dusk.post, haze: '#9a88b6', shadowTint: '#2a1e4a' } },
   golden: { ...MOODS.golden, post: { ...MOODS.golden.post, haze: '#d8b48c' } } };
-const H = createHarness({ ground: C.ground, mood: 'dusk', moods, view: { pitch: 47, dist: 66, target: [-1, 1.5, -11] }, focus: [0, 1.2, -8], bounds: { x0: -64, x1: 64, z0: -64, z1: 38 }, play: true,
-  walkArea: { x0: -20, x1: 22, z0: -28, z1: 9 }, camBox: { x0: -5, x1: 4, z0: -14, z1: -6 }, subject: HERO_AT });
+const H = createHarness({ ground: C.ground, mood: 'dusk', moods, view: { pitch: 48, dist: 56, target: [-1, 1.5, -10] }, focus: [0, 1.2, -8], bounds: { x0: -46, x1: 46, z0: -50, z1: 26 }, play: true,
+  walkArea: { x0: -18, x1: 19, z0: -23, z1: 5 }, camBox: { x0: -5, x1: 4, z0: -14, z1: -6 }, subject: HERO_AT });
 const { walk, flags } = H;
 let RES = 1;
 const popup = (pts, paint, o = {}) => H.popup(pts, paint, { res: RES, ...o });
@@ -74,7 +83,9 @@ H.printGround(({ g, ppu, X, Z, rnd, washes, torn, bandOf, ribbon, drifts }) => {
   for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283, L = (k % 2 ? 1.6 : 2.6) * ppu; g.fillStyle = P2.rgba(k % 2 ? C.plum : C.gold, 0.55); g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - 0.22) * L * 0.3, Math.sin(a - 0.22) * L * 0.3); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.lineTo(Math.cos(a + 0.22) * L * 0.3, Math.sin(a + 0.22) * L * 0.3); g.fill(); }
   g.restore();
   // a fairy ring of tiny printed toadstools in the meadow
-  for (const [fx, fz, fr] of [[-17, 2, 2.2], [20, -24, 1.8]]) for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283 + rnd() * 0.15, x = fx + Math.cos(a) * fr, z = fz + Math.sin(a) * fr * 0.8; g.fillStyle = P2.rgba(C.cream, 0.85); g.beginPath(); g.arc(X(x), Z(z), (0.13 + rnd() * 0.08) * ppu, 0, 7); g.fill(); g.fillStyle = P2.rgba(C.red, 0.7); g.beginPath(); g.arc(X(x), Z(z) - 0.06 * ppu, 0.08 * ppu, 0, 7); g.fill(); }
+  for (const [fx, fz, fr] of [[-13.5, 1.5, 2.0], [16, -24, 1.6]]) for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283 + rnd() * 0.15, x = fx + Math.cos(a) * fr, z = fz + Math.sin(a) * fr * 0.8; g.fillStyle = P2.rgba(C.cream, 0.85); g.beginPath(); g.arc(X(x), Z(z), (0.13 + rnd() * 0.08) * ppu, 0, 7); g.fill(); g.fillStyle = P2.rgba(C.red, 0.7); g.beginPath(); g.arc(X(x), Z(z) - 0.06 * ppu, 0.08 * ppu, 0, 7); g.fill(); }
+  // a ring of gold dots printed round each quest item, so the eye finds it
+  for (const it of ITEMS) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, x = it.at[0] + Math.cos(a) * 1.25, z = it.at[1] + Math.sin(a) * 1.0; g.fillStyle = P2.rgba(C.gold, 0.8); g.beginPath(); g.arc(X(x), Z(z), 0.09 * ppu, 0, 7); g.fill(); }
   // grass ticks and tiny lilac and cream flowers gathered in drifts
   drifts((x, y) => {
     if (rnd() < 0.72) { g.strokeStyle = P2.rgba(rnd() < 0.5 ? '#6a7a52' : '#8a9660', 0.7); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 5 - rnd() * 5); g.stroke(); }
@@ -259,9 +270,9 @@ const K = {
     g.fillStyle = ink(C.cream); for (const [x, y, rr] of [[-0.28, 0.9, 0.09], [0.08, 1.0, 0.11], [0.32, 0.82, 0.08], [-0.05, 0.8, 0.06]]) D.ell(g, x * s, y * s, rr * s, rr * s * 0.85);
   }, { w: 1.2 * s, h: 1.15 * s, name: 'toadstool' }); },
   glowcaps: () => { const s = between(1.6, 2.2); const [pts, paint] = P2.drawnPiece((g, ink) => {
-    g.fillStyle = ink('#6f8f4c'); D.ell(g, 0, 0.05, 0.62 * s, 0.14 * s); D.rect(g, -0.62 * s, 0, 1.24 * s, 0.06 * s);
+    g.fillStyle = ink('#6f8f4c'); D.ell(g, 0, 0.14 * s, 0.62 * s, 0.13 * s); D.rect(g, -0.62 * s, 0, 1.24 * s, 0.14 * s);
     for (const [x, hh, rr] of [[-0.35, 0.55, 0.22], [0.05, 0.85, 0.3], [0.38, 0.45, 0.18]]) { g.fillStyle = ink('#e8ddc6'); D.rect(g, (x - 0.05) * s, 0, 0.1 * s, hh * s, 0.04 * s); g.fillStyle = ink('#4f8fb0'); D.ell(g, x * s, hh * s, rr * s, rr * 0.65 * s); g.fillStyle = ink('#bfeaf0', 'print'); D.ell(g, (x - rr * 0.3) * s, (hh + rr * 0.2) * s, rr * 0.22 * s, rr * 0.15 * s); }
-  }, { w: 1.3 * s, h: 1.15 * s, name: 'glowcaps' });
+  }, { w: 1.5 * s, h: 1.2 * s, name: 'glowcaps' });
     return [pts, (P) => { paint(P); P.glow((g) => { g.fillStyle = '#6a6a6a'; for (const [x, hh, rr] of [[-0.35, 0.55, 0.22], [0.05, 0.85, 0.3], [0.38, 0.45, 0.18]]) D.ell(g, x * s, hh * s, rr * s * 0.8, rr * 0.5 * s); }); }]; },
   rock: () => { const w = between(3.2, 4.6); return [mound(w, w * 0.55, 4, 0.1), (P) => { const { box } = P; sheet(P, C.stone, 0.12);
     P.layer((g) => D.poly(g, [[box.x0 + box.w * 0.55, -1], [box.x1 + 1, -1], [box.x1 + 1, box.y1], [box.x0 + box.w * 0.7, box.y1]]), S(C.stone, -0.18), { lip: 0.6 });
@@ -441,7 +452,7 @@ function buildWorld() {
   tower(-15.5, -21.5); mark(-15.5, -21.5, 4.5);
   toadstoolHouse(18.5, -18); mark(18.5, -18, 3.4);
   const homes = [[11.5, -2.5, -0.35, { w: 5.2, d: 4.2, wallH: 3.6, roofH: 2.8, roof: C.plum, seed: 71 }], [-7.5, -3.5, 0.35, { w: 4.6, d: 3.8, wallH: 3.2, roofH: 2.6, roof: C.teal, seed: 73, wins: 1 }],
-    [-11, -12.5, 0.25, { w: 5, d: 4, wallH: 3.4, roofH: 2.8, roof: C.slate, seed: 75 }], [6, -17.5, -0.15, { w: 4.6, d: 3.8, wallH: 3.3, roofH: 2.7, roof: C.rose, seed: 77 }], [-1.5, -25, 0.1, { w: 4.4, d: 3.6, wallH: 3.1, roofH: 2.6, roof: C.teal, seed: 81, wins: 1 }]];
+    [-11, -12.5, 0.25, { w: 5, d: 4, wallH: 3.4, roofH: 2.8, roof: C.slate, seed: 75 }], [6, -17.5, -0.15, { w: 4.6, d: 3.8, wallH: 3.3, roofH: 2.7, roof: C.rose, seed: 77 }]];
   for (const [x, z, yaw, o] of homes) { cottage(x, z, yaw, o); mark(x, z, Math.max(o.w, o.d) * 0.75); }
   // door scenes (2-3 different pieces each)
   const DOOR = [['barrel', 'pumpkin', 'cat'], ['bells', 'crate'], ['cauldron', 'glowcaps'], ['bench', 'bells'], ['toadstool', 'barrel']];
@@ -451,19 +462,21 @@ function buildWorld() {
   crystalWell(GREEN.x - 1.2, GREEN.z - 1); H.glowing(H.hinges[H.hinges.length - 1].group); H.lamp(GREEN.x - 1.2, 2.5, GREEN.z + 0.5, 1.2, 11); walk.solid(GREEN.x - 1.2, GREEN.z - 1, 1.5); H.spots.green = [GREEN.x, GREEN.z];
   { const h = popup(...K.stall(), { x: GREEN.x + 4.2, z: GREEN.z - 2.2, yaw: -0.35, solid: 0.9 }); mark(GREEN.x + 4.2, GREEN.z - 2.2, 2); }
   popup(...K.bench(), { x: GREEN.x - 4.5, z: GREEN.z + 1.8, yaw: 0.5, solid: 0.5 });
-  for (const [x, z] of [[GREEN.x + 3.2, GREEN.z + 3.6], [GREEN.x - 3.6, GREEN.z - 3.6], [7.2, 1.5], [-3.8, -16.5], [11.2, -10.6], [-9, -21.5]]) { place('lantern', x, z, { yaw: 0, solid: 0.3 }); H.lamp(x + 0.5, 2.2, z + 0.4, 0.75, 8); mark(x, z, 0.8); }
+  for (const [x, z] of [[4.6, -7.2], [-4.6, -11.4], [9.4, 1.0], [-2.2, -17], [11, -8.6], [-10.5, -22.5]]) { place('lantern', x, z, { yaw: 0, solid: 0.3 }); H.lamp(x + 0.5, 2.2, z + 0.4, 0.75, 8); mark(x, z, 0.8); }
   // the garden plots: pumpkins and a fence; the crystal glade on the left; standing stones
   for (const [dx, dz] of [[-1.8, -0.6], [0.2, 0.8], [1.9, -0.3], [-0.6, 1.4]]) place('pumpkin', gardens[0][0] + dx, gardens[0][1] + dz, { yaw: (rnd() - 0.5) * 0.4 });
   place('fence', gardens[0][0] + 0.2, gardens[0][1] + 2.6, { yaw: 0.2 }); mark(gardens[0][0], gardens[0][1], 3.8);
   for (const [dx, dz] of [[-1.2, 0.2], [1.2, -0.5]]) place('pumpkin', gardens[1][0] + dx, gardens[1][1] + dz); place('fence', gardens[1][0] - 0.3, gardens[1][1] + 2.2, { yaw: -0.25 }); mark(gardens[1][0], gardens[1][1], 3.2);
   for (const [x, z, s] of [[-19, -6, 1.3], [-17.2, -4.2, 0.9], [-20.4, -3.6, 0.8], [-16.4, -7.4, 0.75]]) { place('crystal', x, z, { scale: s, solid: 0.4 }); }
   mark(-18.5, -5.5, 3.2);
-  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + 0.4, x = 20 + Math.cos(a) * 3.6, z = -4 - 22 + Math.sin(a) * 2.6; if (free(x, z)) place('runestone', x, z, { yaw: -a * 0.2, solid: 0.5 }); } mark(20, -26, 4.5);
-  { place('owl', -12.2, -19, { solid: 0.4 }); mark(-12.2, -19, 1); }
+  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + 0.4, x = 1 + Math.cos(a) * 3.4, z = -26 + Math.sin(a) * 2.4; if (free(x, z)) place('runestone', x, z, { yaw: -a * 0.2, solid: 0.5 }); } mark(1, -26, 4.5);
+  { place('owl', -17, -16, { solid: 0.4 }); mark(-17, -16, 1); }
   { place('sign', 12.4, 6.4, { yaw: -0.35, solid: 0.3 }); mark(12.4, 6.4, 1.2); }
   place('cat', GREEN.x - 4.3, GREEN.z + 1.9);   // on the bench's foot: she wanders off when he comes near
+  for (const it of ITEMS) mark(it.at[0], it.at[1], 2.2);
+  mark(WIZARD_AT[0], WIZARD_AT[1], 2.2);
   // nested hills at the far edge, never walked on
-  for (const [hx, hz, col] of [[-34, -40, '#5f7a7a'], [-6, -46, '#6a6488'], [26, -40, '#5f7a6a']]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, col), { x: hx + (k - 1) * 1.2, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
+  for (const [hx, hz, col] of [[-30, -36, '#5f7a7a'], [-4, -40, '#6a6488'], [24, -36, '#5f7a6a']]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, col), { x: hx + (k - 1) * 1.2, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
 
   // the hero, at the meadow gate on the lane
   const doll = heroDoll(), hero = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
@@ -480,7 +493,7 @@ function buildWorld() {
   const CAP = { rabbit: 3, hedgehog: 2, runestone: 2, barrel: 3, pumpkin: 3, crate: 2, bells: 6, crystal: 5 }, used = {};
   const kindsFor = (n) => { const out = []; n = Math.min(n, [...new Set(DRESS)].filter((k) => (used[k] || 0) < (CAP[k] ?? Infinity)).length); while (out.length < n) { const k = DRESS[Math.floor(rnd() * DRESS.length)]; if (!out.includes(k) && (used[k] || 0) < (CAP[k] ?? Infinity)) { out.push(k); used[k] = (used[k] || 0) + 1; } } return out; };
   const corridor = (x, z) => z > HERO_AT[1] - 1 && z < HERO_AT[1] + 16 && Math.abs(x - HERO_AT[0]) < 7 + (z - HERO_AT[1]) * 0.35;
-  const fillGroups = (see) => { for (let gz = -48; gz <= 20; gz += 3.1) for (let gx = -48; gx <= 48; gx += 3.1) {
+  const fillGroups = (see) => { for (let gz = -42; gz <= 18; gz += 3.4) for (let gx = -42; gx <= 42; gx += 3.4) {
     rnd = P2.rng(cellSeed(gx, gz, 19));
     const x = gx + (rnd() - 0.5) * 2.6, z = gz + (rnd() - 0.5) * 2.6, l = lush(x, z);
     if (!see(x, z, 0.12, 4) || l < 0.28 || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 3.0)) continue;
@@ -509,16 +522,16 @@ function buildWorld() {
     if (kind === 'bush') bush(x, z, { scale: s }); else popup(...K[kind](), { x, z, cross: true, scale: s, sway: 0.6 });
   }
   const ring = (x, z, m, y) => H.inReach(x, z, 0.02, y) && !H.inFrame(x, z, m, y);
-  RES = 0.75; fillGroups(ring); fillSmall(ring, -38, 44); RES = 1;
+  RES = 0.7; fillGroups(ring); RES = 1;
 }
 
 // ---- a living world: fireflies and rising wisps at dusk, blossom petals, chimney smoke, bats, creatures --------------
+let life;
 if (!flags.TEST) {
-  const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
+  life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
   life.fallers({ count: 28, cut: 'petal', colors: [C.blossom, '#f6d6de', C.cream], size: [0.16, 0.24], land: 9, fall: [0.5, 0.9] });
   life.flyers({ count: 18, colors: ['#fff2a8', '#ffe07a'], glow: 1, anchors: LIFE.flowers.slice(0, 14), roam: 2.4, height: [0.4, 1.6], day: 0.4, night: 1 });
   life.flyers({ count: 6, colors: [C.lilac, '#f3e6c8'], anchors: LIFE.flowers.slice(0, 6), roam: 1.4, day: 1, night: 0.3 });
-  life.motes({ count: 30, colors: ['#cfeeea', '#e2d6f6'], cut: 'disc', size: [0.06, 0.1], rise: 0.25, glow: 0.8, height: [0.3, 3], day: 0.3, night: 1 });
   life.puffs({ at: LIFE.chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.2, 0.42], colors: ['#ece2d6', '#e2d8e6'], day: 1, night: 1 });
   life.flock({ size: 4, height: 3.6, colors: ['#3a2c48', '#4a3a58'], every: 22, day: 0.6, night: 1 });
   life.cloudShadows({ count: 3 });
@@ -529,6 +542,92 @@ if (!flags.TEST) {
   life.reset(H.target);
   H.onStep((t, dt) => life.update(dt, H.target));
   H.onRestart(() => life.reset(H.target));
+}
+
+// ---- the quest: talk to Melvin, find five things, bring them back ---------------------------------------------------
+if (!flags.TEST) {
+  const glowAll = ([pts, paint], k = '#6a6a6a') => [pts, (P) => { paint(P); P.glow((g) => { g.fillStyle = k; D.poly(g, pts); }); }];
+  const star = (g, x, y, r) => { g.beginPath(); for (let q = 0; q < 10; q++) { const a = q / 10 * 6.283 + 0.3, rr = q % 2 ? r * 0.42 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); };
+  const ART = {
+    crystal: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#e9e2a8'); D.poly(g, [[-0.4, 0], [0.4, 0], [0.32, 1.1], [0, 1.6], [-0.3, 1.05]]); g.fillStyle = ink('#c9c07a'); D.poly(g, [[0, 0], [0.4, 0], [0.32, 1.1], [0, 1.55]]);
+      g.fillStyle = ink('#6a5aa0', 'print'); D.ell(g, -0.05, 0.75, 0.16, 0.16); g.fillStyle = ink('#e9e2a8', 'print'); D.ell(g, 0.02, 0.78, 0.13, 0.14); }, { w: 1.0, h: 1.7, name: 'moon crystal' }),
+    starcap: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#efe3c6'); D.rect(g, -0.14, 0, 0.28, 0.8, 0.08); g.fillStyle = ink('#4f8fb0'); D.ell(g, 0, 0.85, 0.62, 0.45); D.rect(g, -0.62, 0.72, 1.24, 0.14, 0.06);
+      g.fillStyle = ink(C.gold, 'print'); star(g, -0.25, 1.0, 0.12); star(g, 0.2, 1.12, 0.1); star(g, 0.3, 0.86, 0.08); }, { w: 1.4, h: 1.4, name: 'starcap' }),
+    pumpkin: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#e0a22a'); D.ell(g, -0.32, 0.42, 0.36, 0.4); D.ell(g, 0.32, 0.42, 0.36, 0.4); g.fillStyle = ink('#f2c24a'); D.ell(g, 0, 0.44, 0.38, 0.43);
+      g.fillStyle = ink('#5a7a3a'); D.rect(g, -0.05, 0.78, 0.1, 0.25, 0.03); g.fillStyle = ink('#fff2b8', 'print'); star(g, 0, 0.5, 0.12); }, { w: 1.6, h: 1.1, name: 'golden pumpkin' }),
+    feather: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#c9a27a'); D.ell(g, 0.05, 0.9, 0.26, 0.7, -0.15); g.fillStyle = ink('#8a6a4a'); D.rect(g, -0.04, 0, 0.08, 1.5, 0.03);
+      g.fillStyle = ink('#f4e7c9', 'print'); for (let k = 0; k < 4; k++) D.ell(g, 0.08, 0.5 + k * 0.25, 0.18, 0.04, -0.3); }, { w: 0.8, h: 1.7, name: 'feather' }),
+    fruit: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#5a3a24'); D.rect(g, -0.05, 0, 0.1, 1.4, 0.03); D.rect(g, -0.05, 1.3, 0.5, 0.08, 0.03); D.rect(g, 0.38, 0.95, 0.04, 0.4);
+      g.fillStyle = ink('#ffc65a'); D.ell(g, 0.4, 0.78, 0.26, 0.3); g.fillStyle = ink('#5a7a3a'); D.ell(g, 0.4, 1.06, 0.14, 0.06); g.fillStyle = ink('#fff2b8', 'print'); D.ell(g, 0.32, 0.86, 0.07, 0.1); }, { w: 1.6, h: 1.5, name: 'lantern fruit' }),
+    wizard: () => P2.drawnPiece((g, ink) => {
+      g.fillStyle = ink('#7a5236'); D.rect(g, 0.95, 0, 0.1, 3.6, 0.04); g.fillStyle = ink(C.crystal); D.poly(g, [[0.84, 3.6], [1.16, 3.6], [1.1, 3.9], [1.0, 4.05], [0.9, 3.9]]);
+      g.fillStyle = ink('#4a3a7a'); D.poly(g, [[-0.85, 0], [0.85, 0], [0.45, 2.55], [-0.45, 2.55]]);
+      g.fillStyle = ink(C.gold); D.rect(g, -0.85, 0, 1.7, 0.14, 0.04);
+      g.fillStyle = ink('#3e3068'); D.poly(g, [[0.3, 2.35], [0.6, 2.4], [1.0, 1.55], [0.72, 1.42]]);
+      g.fillStyle = ink('#f1d9b8'); D.ell(g, 0.95, 1.5, 0.13, 0.11); D.ell(g, 0, 2.78, 0.34, 0.34);
+      g.fillStyle = ink('#f4efe6'); D.poly(g, [[-0.36, 2.72], [0.36, 2.72], [0.14, 1.65], [0, 1.4], [-0.14, 1.65]]);
+      g.fillStyle = ink('#2f3a72'); D.ell(g, 0, 3.04, 0.66, 0.11); D.poly(g, [[-0.42, 3.04], [0.42, 3.04], [0.16, 3.85], [0.5, 4.3], [0, 3.98]]);
+      g.fillStyle = ink('#2a1608', 'print'); D.ell(g, -0.12, 2.86, 0.04, 0.045); D.ell(g, 0.12, 2.86, 0.04, 0.045);
+      g.fillStyle = ink('#e39a80', 'print'); D.ell(g, 0, 2.72, 0.06, 0.05);
+      g.fillStyle = ink(C.gold, 'print'); star(g, 0, 3.4, 0.1); star(g, -0.3, 1.0, 0.09); star(g, 0.25, 0.55, 0.08); D.rect(g, -0.4, 3.1, 0.8, 0.07);
+    }, { w: 2.6, h: 4.5, name: 'wizard' }),
+  };
+  const wiz = popup(...ART.wizard(), { x: WIZARD_AT[0], z: WIZARD_AT[1], yaw: 0.3, solid: 0.7, sway: 0.25, scale: 1.35 }); H.glowing(wiz.group);
+  H.lamp(WIZARD_AT[0] + 0.8, 3.6, WIZARD_AT[1] + 0.6, 0.9, 9);
+  for (const it of ITEMS) { it.h = popup(...glowAll(ART[it.id]()), { x: it.at[0], z: it.at[1], yaw: (rnd() - 0.5) * 0.4, sway: 0.9, scale: 1.7 }); H.glowing(it.h.group); }
+  const fx = life.bursts({ capacity: 200, cut: 'confetti', colors: [C.gold, C.lilac, C.cream, C.crystal, C.blossom], glow: 1 });
+
+  // the paper UI: quest card, dialogue, toast, touch stick
+  const $ = (id) => document.getElementById(id);
+  const ui = { list: $('qlist'), goal: $('qgoal'), dlg: $('dlg'), text: $('dlgText'), btn: $('dlgBtn'), toast: $('toast') };
+  const state = { met: false, done: false, near: false, dismissed: false, fireworks: 0, t: 0 };
+  const got = () => ITEMS.filter((i) => i.taken).length;
+  const renderList = () => {
+    ui.list.innerHTML = ITEMS.map((i) => `<li class="${i.taken ? 'got' : ''}"><i style="--c:${i.col}"></i>${i.name}</li>`).join('');
+    ui.goal.textContent = state.done ? 'Зелье сварено. Деревня сияет!' : !state.met ? 'Найди волшебника у башни на северо-западе' : got() === ITEMS.length ? 'Всё собрано — неси волшебнику!' : `Собрано ${got()} из ${ITEMS.length}`;
+  };
+  let toastT = 0;
+  const toast = (msg) => { ui.toast.textContent = msg; ui.toast.classList.add('on'); toastT = 2.6; };
+  const say = (html, btn, act) => { ui.text.innerHTML = html; ui.btn.textContent = btn; ui.btn.onclick = act; ui.dlg.hidden = false; };
+  const close = () => { ui.dlg.hidden = true; state.dismissed = true; };
+  const talk = () => {
+    if (state.done) return say('Звёздное зелье готово, и Thimblewick снова светится. Спасибо, юный маг!', 'Сыграть ещё раз', () => location.reload());
+    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Для звёздного зелья мне нужны пять вещей: <b>лунный кристалл, звёздная поганка, золотая тыква, перо совы и фонарь-плод</b>. Они светятся — ищи золотые кружки на земле.', 'Уже иду!', close); }
+    if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}: ` + left.map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + '.', 'Понял', close); }
+    state.done = true; renderList();
+    say('Всё здесь! Смотри — <i>звёзды, в котёл!</i>', 'Ура!', close);
+    state.fireworks = 7; H.mixMood('night'); life.setNight(1);
+    for (const b of document.querySelectorAll('.moods button')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
+  };
+  ui.btn.onclick = close; renderList(); $('quest').hidden = false;
+
+  H.onStep((t, dt) => {
+    const hp = H.hero?.group.position; if (!hp || dt <= 0) return;
+    for (const it of ITEMS) if (!it.taken && Math.hypot(hp.x - it.at[0], hp.z - it.at[1]) < 1.8) {
+      it.taken = true; H.fold(it.h, false); fx.spawn([it.at[0], 1.4, it.at[1]], { count: 26 });
+      toast(`${it.name}! (${got()}/${ITEMS.length})`); renderList();
+    }
+    const dw = Math.hypot(hp.x - WIZARD_AT[0], hp.z - WIZARD_AT[1]);
+    if (dw < 3.4 && !state.near) { state.near = true; state.dismissed = false; talk(); }
+    if (dw > 4.6 && state.near) { state.near = false; ui.dlg.hidden = true; }
+    if (toastT > 0 && (toastT -= dt) <= 0) ui.toast.classList.remove('on');
+    if (state.fireworks > 0) { state.t += dt; if (state.t > 0.45) { state.t = 0; state.fireworks -= 0.45;
+      fx.spawn([-15.5 + (rnd() - 0.5) * 6, 9 + rnd() * 4, -21.5 + (rnd() - 0.5) * 4], { count: 40, speed: 1.4 });
+      if (state.fireworks <= 0) setTimeout(() => { state.near && talk(); }, 400); } }
+  });
+
+  // touch: a paper stick in the corner steers him like the keys
+  const stick = $('stick'), knob = stick?.firstElementChild;
+  if (stick && matchMedia('(pointer: coarse)').matches) {
+    stick.hidden = false; let id = null;
+    const move = (e) => { const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+      const a = Math.atan2(dy, dx); knob.style.transform = `translate(${Math.cos(a) * m * 30}px, ${Math.sin(a) * m * 30}px)`;
+      window.__papercraft?.steer(m > 0.2 ? Math.cos(a) : 0, m > 0.2 ? Math.sin(a) : 0); };
+    stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); move(e); e.stopPropagation(); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const end = () => { id = null; knob.style.transform = ''; window.__papercraft?.steer(null); };
+    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  }
 }
 
 H.start();

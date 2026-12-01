@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thimblewick, a pop-up village</title>
+<title>Thimblewick — квест волшебника</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
@@ -21,24 +21,51 @@
   .moods button:focus-visible { outline: 2px solid #f2b64a; outline-offset: 2px; }
   .hint { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); font: italic 15px/1.3 'IM Fell English', Georgia, serif; text-align: center;
           color: #fff6e4; opacity: .9; letter-spacing: .02em; pointer-events: none; text-shadow: 0 1px 3px #2a1a38; width: max-content; max-width: 92vw; }
+  .ui, #quest, #dlg, #toast, #stick, .hint { z-index: 3; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #c6c29f; color: #5a3a5a; font: italic 20px 'IM Fell English', Georgia, serif; z-index: 5; }
+
+  #quest { position: fixed; right: 14px; top: 14px; width: min(250px, 46vw); background: rgba(244, 231, 201, .92); color: #3a2440; border-radius: 6px; padding: 10px 12px;
+    font: 15px/1.3 'IM Fell English', Georgia, serif; box-shadow: 0 1px 0 #fff8e8 inset, 0 3px 8px rgba(40, 20, 50, .35); }
+  #quest p { margin: 0 0 6px; font-style: italic; }
+  #quest ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  #quest li { display: flex; align-items: center; gap: 8px; opacity: .55; }
+  #quest li i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--c); flex: none; }
+  #quest li.got { opacity: 1; text-decoration: line-through; text-decoration-color: rgba(122, 74, 120, .6); }
+  #quest li.got i { background: var(--c); }
+  #dlg { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); width: min(560px, 92vw); box-sizing: border-box; background: #f4e7c9; color: #2e1f2a; border-radius: 6px;
+    padding: 14px 16px; font: 17px/1.4 'IM Fell English', Georgia, serif; box-shadow: 0 1px 0 #fff8e8 inset, 0 4px 14px rgba(40, 20, 50, .45); border-left: 6px solid #7a4a78; }
+  #dlg b:first-child { color: #7a4a78; font-size: 19px; }
+  #dlg p { margin: 6px 0 10px; }
+  #dlg button { font: italic 16px 'IM Fell English', Georgia, serif; background: #7a4a78; color: #fff6e4; border: 0; border-radius: 4px; padding: 10px 16px; min-height: 44px; cursor: pointer; }
+  #dlg button:focus-visible { outline: 2px solid #f2b64a; outline-offset: 2px; }
+  #toast { position: fixed; left: 50%; top: 18px; transform: translate(-50%, -12px); opacity: 0; transition: .3s; pointer-events: none; background: #7a4a78; color: #fff6e4;
+    font: italic 18px 'IM Fell English', Georgia, serif; padding: 8px 16px; border-radius: 4px; box-shadow: 0 3px 8px rgba(40, 20, 50, .4); }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #stick { position: fixed; left: 22px; bottom: 26px; width: 110px; height: 110px; border-radius: 50%; background: rgba(244, 231, 201, .45); box-shadow: 0 2px 8px rgba(40, 20, 50, .3); touch-action: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #f4e7c9; box-shadow: 0 2px 5px rgba(40, 20, 50, .4); }
+  @media (max-width: 600px) { .ui { top: auto; bottom: 150px; } #quest { font-size: 13px; padding: 8px 10px; } #dlg { bottom: 150px; font-size: 15px; } .hint { display: none; } }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
 </head>
 <body>
-<div id="loading">Folding up the village…</div>
+<div id="loading">Раскладываем деревню…</div>
 <div class="ui">
   <h1>Thimblewick</h1>
-  <nav class="moods" aria-label="Time of day">
-    <button data-m="golden">Golden hour</button><button data-m="dusk" aria-pressed="true">Dusk</button><button data-m="night">Night</button>
+  <nav class="moods" aria-label="Время суток">
+    <button data-m="golden">Закат</button><button data-m="dusk" aria-pressed="true">Сумерки</button><button data-m="night">Ночь</button>
   </nav>
 </div>
-<div class="hint" id="hint">WASD / arrows to walk · drag to look around · click to fold the book flat</div>
+<aside id="quest" hidden><p id="qgoal"></p><ul id="qlist"></ul></aside>
+<div id="dlg" hidden role="dialog" aria-live="polite"><b>Волшебник Мелвин</b><p id="dlgText"></p><button id="dlgBtn">Понял</button></div>
+<div id="toast" role="status"></div>
+<div id="stick" hidden><i></i></div>
+<div class="hint" id="hint">WASD / стрелки — идти · тяни мышью — осмотреться · клик — сложить книгу</div>
 <script>
 { const m = new URLSearchParams(location.search).get('mood') || 'dusk';
   for (const a of document.querySelectorAll('.moods button')) { if (a.dataset.m === m) a.setAttribute('aria-current', 'true');
     a.addEventListener('click', (e) => { e.preventDefault(); const q = new URLSearchParams(location.search); q.set('mood', a.dataset.m); location.search = q.toString(); }); }
-  if (new URLSearchParams(location.search).has('capture')) document.querySelector('.ui').remove(); }
+  if (new URLSearchParams(location.search).has('capture')) for (const el of document.querySelectorAll('.ui, #toast')) el.remove(); }
 </script>
 <script type="module" src="./scene.js"></script>
 </body>
