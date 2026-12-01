@@ -19,6 +19,9 @@ import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { makeCard, layeredCard, clusterLayout, boxFold, prismFold } from 'papercraft/lib/paperkit-3d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness, MOODS } from './harness.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const HERO = {};
 
 const C = {
   ground: '#c6c29f', moss: '#b2b78f', mossWarm: '#cdbf9f', lane: '#e8d8bb', laneDark: '#c9b493', earth: '#9a7655',
@@ -343,76 +346,31 @@ function bush(x, z, { scale = 1, yaw = 0 } = {}) {
   return popup(null, null, { node, height: w * 0.45, x, z, yaw, scale, sway: 0.5 });
 }
 
-// ---- the hero: a young wizard apprentice (3D paper model: frontal cards with profile cards behind them) -------------
-const heroDoll = () => {
-  const g = new H.THREE.Group(), body = new H.THREE.Group(); g.add(body);
-  const PROFILE = -Math.PI / 2, T = 0.05, GAP = 0.03, SIDE = 0.01;
-  const card = ([pts, paint], seed, { x = 0, y = 0, z = 0, ry = 0, parent = body, back = 'mirror', name = '', cut = null } = {}) => {
-    const m = makeCard(pts, { paint, paper: H.paper, thickness: T, edgeWidth: 0.04, pxPerUnit: 64, seed, back, folds: [], geomPts: cut });
-    m.position.set(x, y, z); m.rotation.y = ry; m.name = name; parent.add(m); return m;
+// ---- the hero: the rigged apprentice model (one optimised GLB: idle, walk and victory clips) --------------------------
+// walk is driven by the distance walked (no foot sliding), blended with idle by the gait; victory plays once on a find
+const HERO_GLB = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./hero.glb');
+const HERO_H = 3.6;                                    // height in world units before the popup's scale (x1.25)
+const heroModel = () => {
+  const g = new H.THREE.Group(), model = HERO_GLB.scene;
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
+    const m = o.material; m.metalness = 0; m.roughness = 1; m.envMapIntensity = 0; m.emissive = new H.THREE.Color('#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.28; m.needsUpdate = true; } });
+  model.updateMatrixWorld(true);
+  const box = new H.THREE.Box3().setFromObject(model, true), k = HERO_H / (box.max.y - box.min.y);
+  model.scale.multiplyScalar(k); model.position.y = -box.min.y * k; g.add(model);
+  const mixer = new H.THREE.AnimationMixer(model), clip = (n) => HERO_GLB.animations.find((c) => c.name === n);
+  const walk = mixer.clipAction(clip('walk')), idle = mixer.clipAction(clip('idle')), win = mixer.clipAction(clip('victory'));
+  walk.timeScale = 0; for (const a of [walk, idle]) { a.play(); }
+  win.setLoop(H.THREE.LoopOnce, 1); win.clampWhenFinished = true;
+  const CYCLE = 4.2;                                    // world units walked per walk-clip cycle (two steps)
+  let gaitNow = 0, winT = 0;
+  g.userData.stride = (walked, gait) => { gaitNow = gait; walk.time = ((walked / CYCLE) % 1 + 1) % 1 * walk.getClip().duration; };
+  g.userData.update = (dt) => {
+    if (winT > 0) winT -= dt;
+    const w = winT > 0 ? Math.min(1, winT / 0.3, (2.1 - winT) / 0.2) : 0;
+    walk.setEffectiveWeight(gaitNow * (1 - w)); idle.setEffectiveWeight((1 - gaitNow) * (1 - w)); win.setEffectiveWeight(w);
+    mixer.update(dt);
   };
-  const ext = ([pts]) => pts.reduce((e, [x, y]) => ({ x0: Math.min(e.x0, x), x1: Math.max(e.x1, x), y0: Math.min(e.y0, y), y1: Math.max(e.y1, y) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
-  const behind = (piece, z0) => z0 - T / 2 - GAP - ext(piece).x1;
-  const band = (pts, lo, hi, k = 1) => [[lo, 1], [hi, -1]].reduce((poly, [v, s]) => { const out = [], ok = (p) => s * (p[k] - v) >= 0;
-    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if (ok(a)) out.push(a); if (ok(a) !== ok(b)) { const t = (v - a[k]) / (b[k] - a[k]); out.push(k ? [a[0] + (b[0] - a[0]) * t, v] : [v, a[1] + (b[1] - a[1]) * t]); } }); return out; }, pts);
-  const plain = (c) => (P) => { P.gradient(S(c, 0.08), S(c, -0.1), 0.5); P.felt(); P.innerShade(S(c, -0.5), { alpha: 0.25, blurPx: 8 }); };
-  const robe = '#c4462f', robeSide = '#a83c2a', trim = '#f2c25a', hatC = '#2f3a72', boots = '#3a2a22', skin = '#f1d9b8', hair = '#5a3a24';
-  const Z = { hat: 0.16, face: 0.08, jacket: 0, legs: -0.3 };
-  const robeFront = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(robe); D.poly(gg, [[-0.38, 0], [0.38, 0], [0.3, 1.28], [-0.3, 1.28]]);
-    gg.fillStyle = ink(trim); D.poly(gg, [[-0.38, 0], [0.38, 0], [0.37, 0.1], [-0.37, 0.1]]); D.rect(gg, -0.05, 0.1, 0.1, 1.15);
-    gg.fillStyle = ink('#5a3a24'); D.rect(gg, -0.36, 0.62, 0.72, 0.1);
-    gg.fillStyle = ink(trim, 'print'); D.rect(gg, -0.06, 0.6, 0.12, 0.14, 0.02); for (const [x, y] of [[-0.25, 0.3], [0.22, 0.95], [0.28, 0.35]]) { gg.beginPath(); for (let q = 0; q < 8; q++) { const a = q / 8 * 6.283, r = q % 2 ? 0.03 : 0.07; gg.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } gg.fill(); }
-  }, { w: 0.85, h: 1.3, name: 'robe' });
-  const jacketY = 0.72, jx = ext(robeFront), jacketTop = jacketY + jx.y1;
-  card(robeFront, 301, { y: jacketY, z: Z.jacket, back: plain(S(robe, -0.06)), name: 'robe' });
-  const robeSidePiece = P2.drawnPiece((gg, ink) => { gg.fillStyle = ink(robeSide); D.poly(gg, [[-0.3, 0], [0.26, 0], [0.18, 1.24], [-0.2, 1.24]]); gg.fillStyle = ink(trim); D.rect(gg, -0.3, 0, 0.56, 0.1); gg.fillStyle = ink('#5a3a24'); D.rect(gg, -0.26, 0.62, 0.5, 0.1); }, { w: 0.65, h: 1.3, name: 'robe side' });
-  const TORSO = 0.32, robeSideZ = behind(robeSidePiece, Z.jacket), jacketBack = Z.jacket - T / 2 - GAP - TORSO;
-  card(robeSidePiece, 302, { y: jacketY + 0.02, z: robeSideZ, ry: PROFILE, name: 'robe side', cut: band(robeSidePiece[0], jacketBack - robeSideZ, 9, 0) });
-  const legFront = (i) => P2.drawnPiece((gg, ink) => { gg.fillStyle = ink('#3c3a5a'); D.rect(gg, -0.1, 0.18, 0.2, 0.8, 0.05); gg.fillStyle = ink(boots); D.rect(gg, -0.12, 0, 0.24, 0.3, 0.07); }, { w: 0.3, h: 1.0, name: `leg ${i}` });
-  const legSide = (i) => P2.drawnPiece((gg, ink) => { gg.fillStyle = ink('#34324e'); D.rect(gg, -0.1, 0.18, 0.2, 0.8, 0.05); gg.fillStyle = ink(boots); D.rect(gg, -0.1, 0, 0.32, 0.3, 0.08); }, { w: 0.45, h: 1.0, name: `leg ${i} side` });
-  const hipX = ext(legFront(0)).x1 + T / 2 + SIDE + 0.06;
-  const legs = [-hipX, hipX].map((x, i) => { const hip = new H.THREE.Group(); hip.position.set(x, 0.95, Z.legs); body.add(hip); const side = legSide(i);
-    card(legFront(i), 310 + i, { y: -0.97, parent: hip, name: `leg ${i}` }); card(side, 320 + i, { y: -0.97, z: behind(side, 0), ry: PROFILE, parent: hip, name: `leg ${i} side` }); return hip; });
-  const face = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(skin); D.ell(gg, 0, 0.38, 0.36, 0.38);
-    gg.fillStyle = ink(hair, 'print'); D.rect(gg, -0.32, 0.5, 0.64, 0.12, 0.06);
-    gg.fillStyle = ink('#2a1608', 'print'); D.ell(gg, -0.12, 0.35, 0.045, 0.055); D.ell(gg, 0.12, 0.35, 0.045, 0.055);
-    gg.fillStyle = ink('#e39a80', 'print'); D.ell(gg, -0.2, 0.24, 0.05, 0.035); D.ell(gg, 0.2, 0.24, 0.05, 0.035);
-    gg.fillStyle = ink('#8a3a22', 'print'); D.rect(gg, -0.07, 0.15, 0.14, 0.03, 0.015);
-  }, { w: 0.8, h: 0.8, name: 'face' });
-  card(face, 304, { y: 1.82, z: Z.face, back: plain(hair), name: 'face' });
-  const hatY = 2.36, headY = 1.8;
-  const headSide = P2.drawnPiece((gg, ink) => { gg.fillStyle = ink(S(skin, -0.04)); D.ell(gg, 0, 0.38, 0.34, 0.38); gg.fillStyle = ink(hair); D.ell(gg, -0.12, 0.44, 0.24, 0.32); gg.fillStyle = ink('#2a1608', 'print'); D.ell(gg, 0.22, 0.35, 0.03, 0.045); }, { w: 0.75, h: 0.8, name: 'head side' });
-  const headSideZ = behind(headSide, Z.face), headBack = headSideZ + ext(headSide).x0;
-  card(headSide, 305, { y: headY, z: headSideZ, ry: PROFILE, name: 'head side', cut: band(headSide[0], jacketTop + GAP - headY, hatY - GAP - headY) });
-  // the tall pointed hat: a brim, a cone bent at the tip, a gold star and band
-  const hatPiece = (c) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(S(c, -0.1)); D.ell(gg, 0, 0.1, 0.44, 0.09);
-    gg.fillStyle = ink(c); D.poly(gg, [[-0.32, 0.05], [0.32, 0.05], [0.12, 0.85], [0.3, 1.15], [0.02, 0.95]]);
-    gg.fillStyle = ink(trim); D.poly(gg, [[-0.31, 0.1], [0.31, 0.1], [0.28, 0.22], [-0.28, 0.22]]);
-    gg.fillStyle = ink(trim, 'print'); gg.beginPath(); for (let q = 0; q < 10; q++) { const a = q / 10 * 6.283 + 0.3, r = q % 2 ? 0.045 : 0.11; gg.lineTo(0.02 + Math.cos(a) * r, 0.5 + Math.sin(a) * r); } gg.fill();
-  }, { w: 1.3, h: 1.4, name: 'hat' });
-  card(hatPiece(hatC), 306, { y: hatY, z: Z.hat, name: 'hat' });
-  const hatSide = hatPiece(S(hatC, -0.08));
-  card(hatSide, 307, { y: hatY + 0.02, z: behind(hatSide, Z.face) - 0.05, ry: PROFILE, name: 'hat side' });
-  const armArt = (c, name) => P2.drawnPiece((gg, ink) => { gg.fillStyle = ink(c); D.poly(gg, [[-0.1, 0.8], [0.1, 0.8], [0.15, 0.14], [-0.15, 0.14]]); gg.fillStyle = ink(trim); D.rect(gg, -0.15, 0.12, 0.3, 0.08, 0.03); gg.fillStyle = ink(skin); D.ell(gg, 0, 0.07, 0.09, 0.08); }, { w: 0.35, h: 0.85, name });
-  const shoulderX = 0.36 + ext(armArt(robe, 'arm')).x1 + SIDE;
-  const arms = [-shoulderX, shoulderX].map((x, i) => { const sh = new H.THREE.Group(); sh.position.set(x, 1.95, Z.jacket); body.add(sh); const side = armArt(robeSide, `arm ${i} side`);
-    card(armArt(robe, `arm ${i}`), 330 + i, { y: -0.8, parent: sh, name: `arm ${i}` }); card(side, 340 + i, { y: -0.8, z: behind(side, 0), ry: PROFILE, parent: sh, name: `arm ${i} side` }); return sh; });
-  // the staff, held in the right hand, a frontal card in front of the arm, its crystal tip glowing
-  const [spts, spaint] = P2.drawnPiece((gg, ink) => { gg.fillStyle = ink('#7a5236'); D.rect(gg, -0.05, 0, 0.1, 2.3, 0.04); gg.fillStyle = ink('#5a3a24'); D.ell(gg, 0, 2.32, 0.14, 0.1); gg.fillStyle = ink(C.crystal); D.poly(gg, [[-0.12, 2.35], [0.12, 2.35], [0.08, 2.62], [0, 2.75], [-0.08, 2.6]]); }, { w: 0.4, h: 2.8, name: 'staff' });
-  card([spts, (P) => { spaint(P); P.glow((gg) => D.poly(gg, [[-0.1, 2.36], [0.1, 2.36], [0, 2.72]])); }], 350, { x: 0.08, y: -1.82, z: 0.12, parent: arms[1], name: 'staff' });
-  const satchel = (side) => P2.drawnPiece((gg, ink) => { gg.fillStyle = ink(side ? '#8a6230' : '#a6763a'); D.rect(gg, side ? -0.2 : -0.3, 0, side ? 0.4 : 0.6, 0.7, 0.1); gg.fillStyle = ink(C.cream); D.rect(gg, side ? -0.06 : -0.08, 0.6, 0.12, 0.3, 0.05); gg.fillStyle = ink('#6a4a24', 'print'); D.rect(gg, side ? -0.2 : -0.3, 0.42, side ? 0.4 : 0.6, 0.05); }, { w: 0.7, h: 1.0, name: 'satchel' });
-  const bsPiece = satchel(true), bs = ext(bsPiece), satY = 1.05, DEPTH = 0.22;
-  const bsZ = jacketBack - GAP - bs.x1, bZ = bsZ + bs.x1 - DEPTH - GAP - T / 2;
-  card(bsPiece, 361, { x: T + SIDE, y: satY, z: bsZ, ry: PROFILE, name: 'satchel side', cut: band(bsPiece[0], bs.x1 - DEPTH, 9, 0) });
-  card(satchel(false), 360, { y: satY, z: Math.min(bZ, headBack - T / 2 - GAP), name: 'satchel' });
-  H.glowing(g);
-  const legLen = 0.97 * 1.25, stepLen = 1.2, R = stepLen / (2 * legLen);
-  const leg = (ph, gait) => { const u = (ph / Math.PI) % 2, A = gait * R; if (u >= 1) return A * (3 - 2 * u); const e = u * u * (3 - 2 * u); return A * (2 * e - 1); };
-  g.userData.stride = (walked, gait) => { const ph = walked / stepLen * Math.PI, l0 = leg(ph, gait), l1 = leg(ph + Math.PI, gait);
-    legs[0].rotation.x = -l0; legs[1].rotation.x = -l1; arms[0].rotation.x = l0 * 0.7; arms[1].rotation.x = l1 * 0.2; body.position.y = Math.abs(Math.sin(ph)) * 0.05 * gait; };
+  g.userData.cheer = () => { win.reset(); win.play(); winT = 2.1; };
   return g;
 };
 
@@ -442,7 +400,7 @@ function group(x, z, kinds, size = 1, ok = free) {
 }
 
 if (flags.TEST) {
-  { const doll = heroDoll(); H.setHero(popup(null, null, { node: doll, height: 3.1, x: 2, z: -4, sway: 0.2, scale: 1.25 }), { stride: doll.userData.stride }); }
+  { const doll = heroModel(); H.setHero(popup(null, null, { node: doll, height: 3.1, x: 2, z: -4, sway: 0.2, scale: 1.25 }), { stride: doll.userData.stride }); H.onStep((t, dt) => doll.userData.update(Math.max(0, dt))); }
   popup(...K.tree(), { x: -3, z: -8, cross: true, sway: 0.8 }); bush(6.5, -6); place('crystal', -1, -2.5); place('toadstool', 4.5, -2);
   cottage(9, -11, -0.3, { w: 4.8, d: 3.8, wallH: 3.4, roofH: 2.6, roof: C.plum, seed: 79 });
 } else buildWorld();
@@ -479,8 +437,9 @@ function buildWorld() {
   for (const [hx, hz, col] of [[-30, -36, '#5f7a7a'], [-4, -40, '#6a6488'], [24, -36, '#5f7a6a']]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, col), { x: hx + (k - 1) * 1.2, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
 
   // the hero, at the meadow gate on the lane
-  const doll = heroDoll(), hero = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
+  HERO.doll = heroModel(); const doll = HERO.doll, hero = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
   H.setHero(hero, { stride: doll.userData.stride });
+  H.onStep((t, dt) => doll.userData.update(Math.max(0, dt)));
   mark(HERO_AT[0], HERO_AT[1], 2.4);
 
   // the fill: a slow noise decides woods (high), groups (middle) and clearings (low)
@@ -574,7 +533,34 @@ if (!flags.TEST) {
   };
   const wiz = popup(...ART.wizard(), { x: WIZARD_AT[0], z: WIZARD_AT[1], yaw: 0.3, solid: 0.7, sway: 0.25, scale: 1.35 }); H.glowing(wiz.group);
   H.lamp(WIZARD_AT[0] + 0.8, 3.6, WIZARD_AT[1] + 0.6, 0.9, 9);
-  for (const it of ITEMS) { it.h = popup(...glowAll(ART[it.id]()), { x: it.at[0], z: it.at[1], yaw: (rnd() - 0.5) * 0.4, sway: 0.9, scale: 1.7 }); H.glowing(it.h.group); }
+  for (const it of ITEMS) { it.h = popup(...glowAll(ART[it.id](), '#ffffff'), { x: it.at[0], z: it.at[1], yaw: (rnd() - 0.5) * 0.4, sway: 0.9, scale: 1.7 }); H.glowing(it.h.group); }
+  // beacons: a soft light column, a halo, a pool of light on the ground and rising sparks, so every item reads from afar
+  const THREE = H.THREE, tex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const radial = tex(128, 128, (g, w) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+  const beam = tex(64, 256, (g, w, h) => { for (let y = 0; y < h; y++) { const a = Math.pow(y / h, 1.6); const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, y, w, 1); } });
+  const mat = (map, col, opacity) => new THREE.SpriteMaterial({ map, color: new THREE.Color(col), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  const beacons = ITEMS.map((it, i) => {
+    const root = new THREE.Group(); root.position.set(it.at[0], 0, it.at[1]); H.scene.add(root);
+    const col = M(it.col, '#fff4c8', 0.35);
+    const column = new THREE.Sprite(mat(beam, col, 0.55)); column.center.set(0.5, 0); column.scale.set(2.0, 12, 1); root.add(column);
+    const halo = new THREE.Sprite(mat(radial, col, 0.7)); halo.position.y = 1.4; root.add(halo);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: radial, color: new THREE.Color(col), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.04; root.add(pool);
+    const sparks = Array.from({ length: 7 }, (_, k) => { const sp = new THREE.Sprite(mat(radial, '#fff6d0', 0.9)); sp.userData.ph = k / 7; root.add(sp); return sp; });
+    let fade = 1, going = false;
+    it.beacon = { out: () => { going = true; } };
+    return (t, dt) => {
+      if (going) { fade -= dt / 0.7; if (fade <= 0) { H.scene.remove(root); return false; } }
+      const p = 0.78 + 0.22 * Math.sin(t * 2.6 + i * 1.3);
+      column.material.opacity = 0.8 * p * fade; halo.material.opacity = 0.75 * p * fade; pool.material.opacity = 0.55 * p * fade;
+      halo.scale.setScalar(3.4 * (0.9 + 0.1 * p));
+      for (const sp of sparks) { const u = (t * 0.32 + sp.userData.ph) % 1, a = sp.userData.ph * 6.283 + t * 0.8;
+        sp.position.set(Math.cos(a) * 0.9, 0.3 + u * 4.2, Math.sin(a) * 0.9); sp.scale.setScalar(0.32 * (1 - u * 0.6)); sp.material.opacity = 0.95 * Math.sin(u * Math.PI) * fade; }
+      return true;
+    };
+  });
+  let live = beacons.slice();
+  H.onStep((t, dt) => { live = live.filter((f) => f(t, Math.max(0, dt))); });
   const fx = life.bursts({ capacity: 200, cut: 'confetti', colors: [C.gold, C.lilac, C.cream, C.crystal, C.blossom], glow: 1 });
 
   // the paper UI: quest card, dialogue, toast, touch stick
@@ -587,7 +573,7 @@ if (!flags.TEST) {
     ui.goal.textContent = state.done ? 'Зелье сварено. Деревня сияет!' : !state.met ? 'Найди волшебника у башни на северо-западе' : got() === ITEMS.length ? 'Всё собрано — неси волшебнику!' : `Собрано ${got()} из ${ITEMS.length}`;
   };
   let toastT = 0;
-  const toast = (msg) => { ui.toast.textContent = msg; ui.toast.classList.add('on'); toastT = 2.6; };
+  const toast = (msg) => { if (!ui.toast) return; ui.toast.textContent = msg; ui.toast.classList.add('on'); toastT = 2.6; };
   const say = (html, btn, act) => { ui.text.innerHTML = html; ui.btn.textContent = btn; ui.btn.onclick = act; ui.dlg.hidden = false; };
   const close = () => { ui.dlg.hidden = true; state.dismissed = true; };
   const talk = () => {
@@ -596,7 +582,7 @@ if (!flags.TEST) {
     if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}: ` + left.map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + '.', 'Понял', close); }
     state.done = true; renderList();
     say('Всё здесь! Смотри — <i>звёзды, в котёл!</i>', 'Ура!', close);
-    state.fireworks = 7; H.mixMood('night'); life.setNight(1);
+    state.fireworks = 7; HERO.doll?.userData.cheer(); H.mixMood('night'); life.setNight(1);
     for (const b of document.querySelectorAll('.moods button')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
   };
   ui.btn.onclick = close; renderList(); $('quest').hidden = false;
@@ -604,13 +590,13 @@ if (!flags.TEST) {
   H.onStep((t, dt) => {
     const hp = H.hero?.group.position; if (!hp || dt <= 0) return;
     for (const it of ITEMS) if (!it.taken && Math.hypot(hp.x - it.at[0], hp.z - it.at[1]) < 1.8) {
-      it.taken = true; H.fold(it.h, false); fx.spawn([it.at[0], 1.4, it.at[1]], { count: 26 });
+      it.taken = true; H.fold(it.h, false); HERO.doll?.userData.cheer(); it.beacon?.out(); fx.spawn([it.at[0], 1.4, it.at[1]], { count: 26 });
       toast(`${it.name}! (${got()}/${ITEMS.length})`); renderList();
     }
     const dw = Math.hypot(hp.x - WIZARD_AT[0], hp.z - WIZARD_AT[1]);
     if (dw < 3.4 && !state.near) { state.near = true; state.dismissed = false; talk(); }
     if (dw > 4.6 && state.near) { state.near = false; ui.dlg.hidden = true; }
-    if (toastT > 0 && (toastT -= dt) <= 0) ui.toast.classList.remove('on');
+    if (toastT > 0 && (toastT -= dt) <= 0) ui.toast?.classList.remove('on');
     if (state.fireworks > 0) { state.t += dt; if (state.t > 0.45) { state.t = 0; state.fireworks -= 0.45;
       fx.spawn([-15.5 + (rnd() - 0.5) * 6, 9 + rnd() * 4, -21.5 + (rnd() - 0.5) * 4], { count: 40, speed: 1.4 });
       if (state.fireworks <= 0) setTimeout(() => { state.near && talk(); }, 400); } }

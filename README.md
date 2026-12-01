@@ -10,3 +10,7 @@ A walkable 3D pop-up book scene of a fantasy village at dusk, built in printed c
 - buttons: golden hour / dusk / night
 
 Serve the folder over http (e.g. `npx serve .`) and open `index.html` (ES modules don't load from file://).
+
+## Hero model
+
+`hero.glb` (~0.5 MB) is the rigged apprentice with three clips (idle, walk, victory), merged from three Meshy/Mixamo exports (~47 MB each): one shared mesh and skeleton, a 1024 px WebP colour map, no normal or metal-roughness maps, meshopt compression. Walk is driven by the distance walked; victory plays on each find.
