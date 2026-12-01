@@ -348,7 +348,13 @@ function bush(x, z, { scale = 1, yaw = 0 } = {}) {
 
 // ---- the hero: the rigged apprentice model (one optimised GLB: idle, walk and victory clips) --------------------------
 // walk is driven by the distance walked (no foot sliding), blended with idle by the gait; victory plays once on a find
-const HERO_GLB = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./hero.glb');
+const HERO_GLB = await (async () => {     // hero.glb next to the page; where .glb isn't served, the same bytes from hero-glb.js
+  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  try { return await L.loadAsync('./hero.glb'); } catch {
+    const { default: b64 } = await import('./hero-glb.js'), bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return await L.parseAsync(bin.buffer, './');
+  }
+})();
 const HERO_H = 3.6;                                    // height in world units before the popup's scale (x1.25)
 const heroModel = () => {
   const g = new H.THREE.Group(), model = HERO_GLB.scene;
