@@ -53,18 +53,18 @@
 <div class="ui">
   <h1>Thimblewick</h1>
   <nav class="moods" aria-label="Время суток">
-    <button data-m="golden">Закат</button><button data-m="dusk" aria-pressed="true">Сумерки</button><button data-m="night">Ночь</button>
+    <button data-m="golden">Закат</button><button data-m="dusk" aria-pressed="true">Сумерки</button><button data-m="night">Ночь</button><button id="bookBtn">Сложить книгу</button>
   </nav>
 </div>
 <aside id="quest" hidden><p id="qgoal"></p><ul id="qlist"></ul></aside>
 <div id="dlg" hidden role="dialog" aria-live="polite"><b>Волшебник Мелвин</b><p id="dlgText"></p><button id="dlgBtn">Понял</button></div>
 <div id="toast" role="status"></div>
 <div id="stick" hidden><i></i></div>
-<div class="hint" id="hint">WASD / стрелки — идти · тяни мышью — осмотреться · клик — сложить книгу</div>
+<div class="hint" id="hint">WASD / стрелки — идти · тяни мышью — осмотреться · клик по сцене — сложить книгу</div>
 <script>
-{ const m = new URLSearchParams(location.search).get('mood') || 'dusk';
-  for (const a of document.querySelectorAll('.moods button')) { if (a.dataset.m === m) a.setAttribute('aria-current', 'true');
-    a.addEventListener('click', (e) => { e.preventDefault(); const q = new URLSearchParams(location.search); q.set('mood', a.dataset.m); location.search = q.toString(); }); }
+{ for (const b of document.querySelectorAll('.moods button[data-m]')) b.addEventListener('click', () => {
+    if (!window.__village) return; window.__village.setMood(b.dataset.m);
+    for (const o of document.querySelectorAll('.moods button[data-m]')) o.setAttribute('aria-pressed', String(o === b)); });
   if (new URLSearchParams(location.search).has('capture')) for (const el of document.querySelectorAll('.ui, #toast')) el.remove(); }
 </script>
 <script type="module" src="./scene.js"></script>

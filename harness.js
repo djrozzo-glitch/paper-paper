@@ -487,6 +487,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     mixMood: () => { throw new Error('papercraft harness: H.mixMood() works after H.start(): call it from H.cue(t, fn), a step hook or the camera controller'); },
     setOpen: () => { throw new Error('papercraft harness: H.setOpen() works after H.start(): call it from H.cue(t, fn) or a step hook'); },
     recordFlap: () => {}, recordStep: () => {}, start };
+  H._bookHooks = []; H.onBook = (fn) => H._bookHooks.push(fn); H.isOpen = true;
 
   // ---- start: light, lens, choreography, input, walking, the loop and the capture hook -------------------------------
   function start() {
@@ -584,15 +585,20 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       };
       h.set(open ? 1 : 0, delay);
     };
+    // H.foldRule(handle, open) -> true | false | null: a piece that stays up (or down) whatever the book does; null = follow
+    // the book. H.onBook(fn): fn(open) runs each time the book opens or closes (click, toggle or setOpen)
     function setOpen(open) {
-      up = open;
+      up = open; H.isOpen = open;
       const maxOrder = hinges.length ? Math.max(...hinges.map((h) => h.order)) : 0;
       for (const h of hinges) {
-        const k = open ? h.order : maxOrder - h.order;
-        fold(h, open, 0.1 + k * (open ? 0.09 : 0.045) + h.jit);   // fixed per-piece jitter: replays are identical
+        const k = open ? h.order : maxOrder - h.order, want = H.foldRule?.(h, open) ?? open;
+        if (want !== open && h.open === (want ? 1 : 0) && !h.pending) continue;   // already where it should stay
+        fold(h, want, 0.1 + k * (open ? 0.09 : 0.045) + h.jit);   // fixed per-piece jitter: replays are identical
       }
+      for (const fn of H._bookHooks) fn(open);
     }
     H.fold = fold; H.setOpen = setOpen;
+
     // camera: looking down into the world (40-55 deg), long lens, gentle drift; drag to look around
     let drag = null;
     renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; sound.unlock(); });
@@ -611,6 +617,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // lean on an under-damped spring (he rocks once when he stops), a roll into turns
     const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
     const keys = new Set(), heroPos = new THREE.Vector3(), camOff = new THREE.Vector3(), shadowAt = new THREE.Vector3().copy(target);
+    H.heroPos = heroPos;
     const HERO0 = new THREE.Vector3(), TARGET0 = new THREE.Vector3().copy(target);   // FO: the follow offset for this frame shape
     const SPEED = 1.9 * heroHeight, ACCEL = 28 * heroHeight, TURN = 13, LEAN = 3.5 * Math.PI / 180, LEAN_W = 2 * Math.PI * 3.4, LEAN_Z = 0.75, ROLL = 4 * Math.PI / 180;
     let facing = 1, moved = false;   // moved: the hero has walked (keys or walkPath): the camera follows, the lens too

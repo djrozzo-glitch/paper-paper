@@ -44,6 +44,10 @@ const ITEMS = [
   { id: 'pumpkin', name: 'Золотая тыква', at: [16.5, -1.2], hint: 'у огорода за сливовым домом, на востоке', col: '#f2b64a' },
   { id: 'feather', name: 'Перо совы', at: [-15.4, -13.8], hint: 'у старой совы, за серым домом', col: '#c9a27a' },
   { id: 'fruit', name: 'Фонарь-плод', at: [14.6, -20.6], hint: 'у дома-поганки, на северо-востоке', col: '#ffc65a' },
+  // hidden: they stand only while the book is folded flat, where a house or the tower stood
+  { id: 'key', name: 'Серебряный ключ', at: [-15.5, -21.5], hint: 'под башней — сложи книгу', col: '#cfd8ea', hidden: true },
+  { id: 'page', name: 'Страница заклинаний', at: [-7.5, -3.5], hint: 'под бирюзовым домиком — сложи книгу', col: '#e8d6ff', hidden: true },
+  { id: 'bell', name: 'Сонный колокольчик', at: [18.5, -18], hint: 'под домом-поганкой — сложи книгу', col: '#9fd8d2', hidden: true },
 ];
 const HERO_AT = (() => { const p = LANE.pts.reduce((a, b) => (Math.abs(b[1] + 0.5) < Math.abs(a[1] + 0.5) ? b : a)); return [p[0] + 0.3, p[1]]; })();
 const moods = { ...MOODS, dusk: { ...MOODS.dusk, post: { ...MOODS.dusk.post, haze: '#9a88b6', shadowTint: '#2a1e4a' } },
@@ -437,13 +441,13 @@ function buildWorld() {
   { place('owl', -17, -16, { solid: 0.4 }); mark(-17, -16, 1); }
   { place('sign', 12.4, 6.4, { yaw: -0.35, solid: 0.3 }); mark(12.4, 6.4, 1.2); }
   place('cat', GREEN.x - 4.3, GREEN.z + 1.9);   // on the bench's foot: she wanders off when he comes near
-  for (const it of ITEMS) mark(it.at[0], it.at[1], 2.2);
+  for (const it of ITEMS) if (!it.hidden) mark(it.at[0], it.at[1], 2.2);
   mark(WIZARD_AT[0], WIZARD_AT[1], 2.2);
   // nested hills at the far edge, never walked on
   for (const [hx, hz, col] of [[-30, -36, '#5f7a7a'], [-4, -40, '#6a6488'], [24, -36, '#5f7a6a']]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, col), { x: hx + (k - 1) * 1.2, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
 
   // the hero, at the meadow gate on the lane
-  HERO.doll = heroModel(); const doll = HERO.doll, hero = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
+  HERO.doll = heroModel(); const doll = HERO.doll, hero = HERO.handle = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
   H.setHero(hero, { stride: doll.userData.stride });
   H.onStep((t, dt) => doll.userData.update(Math.max(0, dt)));
   mark(HERO_AT[0], HERO_AT[1], 2.4);
@@ -524,6 +528,12 @@ if (!flags.TEST) {
       g.fillStyle = ink('#f4e7c9', 'print'); for (let k = 0; k < 4; k++) D.ell(g, 0.08, 0.5 + k * 0.25, 0.18, 0.04, -0.3); }, { w: 0.8, h: 1.7, name: 'feather' }),
     fruit: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#5a3a24'); D.rect(g, -0.05, 0, 0.1, 1.4, 0.03); D.rect(g, -0.05, 1.3, 0.5, 0.08, 0.03); D.rect(g, 0.38, 0.95, 0.04, 0.4);
       g.fillStyle = ink('#ffc65a'); D.ell(g, 0.4, 0.78, 0.26, 0.3); g.fillStyle = ink('#5a7a3a'); D.ell(g, 0.4, 1.06, 0.14, 0.06); g.fillStyle = ink('#fff2b8', 'print'); D.ell(g, 0.32, 0.86, 0.07, 0.1); }, { w: 1.6, h: 1.5, name: 'lantern fruit' }),
+    key: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#cfd8ea'); D.rect(g, -0.07, 0, 0.14, 1.0, 0.04); D.rect(g, 0.07, 0.12, 0.22, 0.12, 0.03); D.rect(g, 0.07, 0.34, 0.16, 0.1, 0.03);
+      D.ell(g, 0, 1.2, 0.3, 0.3); g.fillStyle = ink('#8a96b8', 'print'); D.ell(g, 0, 1.2, 0.13, 0.13); g.fillStyle = ink('#f2c25a', 'print'); D.ell(g, 0, 1.2, 0.07, 0.07); }, { w: 0.9, h: 1.6, name: 'silver key' }),
+    page: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#f4ead2'); D.poly(g, [[-0.5, 0], [0.5, 0.05], [0.55, 1.3], [-0.45, 1.35]]); g.fillStyle = ink('#c9b48e'); D.poly(g, [[0.3, 1.32], [0.55, 1.3], [0.52, 1.05]]);
+      g.fillStyle = ink('#7a4a78', 'print'); for (let k = 0; k < 5; k++) D.rect(g, -0.32, 0.3 + k * 0.18, k % 2 ? 0.5 : 0.62, 0.05); g.fillStyle = ink('#f2b64a', 'print'); star(g, 0.25, 0.2, 0.1); }, { w: 1.2, h: 1.45, name: 'spell page' }),
+    bell: () => P2.drawnPiece((g, ink) => { g.fillStyle = ink('#3f6a4a'); D.rect(g, -0.04, 0, 0.08, 1.3, 0.03); D.rect(g, -0.04, 1.22, 0.4, 0.07, 0.03);
+      g.fillStyle = ink('#9fd8d2'); D.poly(g, [[0.1, 0.55], [0.56, 0.55], [0.46, 1.0], [0.2, 1.0]]); D.ell(g, 0.33, 1.02, 0.14, 0.1); g.fillStyle = ink('#f2c25a', 'print'); D.ell(g, 0.33, 0.5, 0.07, 0.07); }, { w: 1.3, h: 1.4, name: 'sleepy bell' }),
     wizard: () => P2.drawnPiece((g, ink) => {
       g.fillStyle = ink('#7a5236'); D.rect(g, 0.95, 0, 0.1, 3.6, 0.04); g.fillStyle = ink(C.crystal); D.poly(g, [[0.84, 3.6], [1.16, 3.6], [1.1, 3.9], [1.0, 4.05], [0.9, 3.9]]);
       g.fillStyle = ink('#4a3a7a'); D.poly(g, [[-0.85, 0], [0.85, 0], [0.45, 2.55], [-0.45, 2.55]]);
@@ -555,9 +565,11 @@ if (!flags.TEST) {
     const sparks = Array.from({ length: 7 }, (_, k) => { const sp = new THREE.Sprite(mat(radial, '#fff6d0', 0.9)); sp.userData.ph = k / 7; root.add(sp); return sp; });
     let fade = 1, going = false;
     it.beacon = { out: () => { going = true; } };
+    let vis = it.hidden ? 0 : 1;
     return (t, dt) => {
       if (going) { fade -= dt / 0.7; if (fade <= 0) { H.scene.remove(root); return false; } }
-      const p = 0.78 + 0.22 * Math.sin(t * 2.6 + i * 1.3);
+      vis += ((it.hidden && H.isOpen ? 0 : 1) - vis) * Math.min(1, dt * 3); root.visible = vis > 0.02;
+      const p = (0.78 + 0.22 * Math.sin(t * 2.6 + i * 1.3)) * vis;
       column.material.opacity = 0.8 * p * fade; halo.material.opacity = 0.75 * p * fade; pool.material.opacity = 0.55 * p * fade;
       halo.scale.setScalar(3.4 * (0.9 + 0.1 * p));
       for (const sp of sparks) { const u = (t * 0.32 + sp.userData.ph) % 1, a = sp.userData.ph * 6.283 + t * 0.8;
@@ -566,6 +578,25 @@ if (!flags.TEST) {
     };
   });
   let live = beacons.slice();
+  // the folded book: the hero, Melvin and the open quest items stay standing; the hidden items rise only while it is
+  // folded; houses lie flat, so nothing blocks him until the book opens again (then he is nudged out of any house)
+  H.foldRule = (h, open) => {
+    if (h === HERO.handle || h === wiz) return true;
+    const it = ITEMS.find((i) => i.h === h); if (!it) return null;
+    return !it.taken && (!it.hidden || !open);
+  };
+  let stash = null;
+  H.onBook((open) => {
+    if (!open && !stash) { stash = H.walk.solids.splice(0); }
+    else if (open && stash) {
+      H.walk.solids.push(...stash); stash = null;
+      const hp = H.heroPos;
+      for (const q of H.walk.solids) if (!q.seg) { const dx = hp.x - q.x, dz = hp.z - q.z, d = Math.hypot(dx, dz);
+        if (d < q.r + 0.4) { const k = (q.r + 0.6) / (d || 1); hp.x = q.x + (d ? dx : 1) * k; hp.z = q.z + (d ? dz : 0) * k; } }
+    }
+    const b = document.getElementById('bookBtn'); if (b) b.textContent = open ? 'Сложить книгу' : 'Раскрыть книгу';
+  });
+  document.getElementById('bookBtn')?.addEventListener('click', () => H.setOpen(!H.isOpen));
   H.onStep((t, dt) => { live = live.filter((f) => f(t, Math.max(0, dt))); });
   const fx = life.bursts({ capacity: 200, cut: 'confetti', colors: [C.gold, C.lilac, C.cream, C.crystal, C.blossom], glow: 1 });
 
@@ -584,18 +615,18 @@ if (!flags.TEST) {
   const close = () => { ui.dlg.hidden = true; state.dismissed = true; };
   const talk = () => {
     if (state.done) return say('Звёздное зелье готово, и Thimblewick снова светится. Спасибо, юный маг!', 'Сыграть ещё раз', () => location.reload());
-    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Для звёздного зелья мне нужны пять вещей: <b>лунный кристалл, звёздная поганка, золотая тыква, перо совы и фонарь-плод</b>. Они светятся — ищи золотые кружки на земле.', 'Уже иду!', close); }
+    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Для звёздного зелья мне нужны восемь вещей. Пять светятся по деревне: <b>лунный кристалл, звёздная поганка, золотая тыква, перо совы и фонарь-плод</b>. А три спрятаны под домами и башней — их видно, только если <b>сложить книгу</b>: тогда дома ложатся, и по страницам можно пройти куда угодно.', 'Уже иду!', close); }
     if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}: ` + left.map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + '.', 'Понял', close); }
     state.done = true; renderList();
     say('Всё здесь! Смотри — <i>звёзды, в котёл!</i>', 'Ура!', close);
     state.fireworks = 7; HERO.doll?.userData.cheer(); H.mixMood('night'); life.setNight(1);
-    for (const b of document.querySelectorAll('.moods button')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
+    for (const b of document.querySelectorAll('.moods button[data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
   };
   ui.btn.onclick = close; renderList(); $('quest').hidden = false;
 
   H.onStep((t, dt) => {
     const hp = H.hero?.group.position; if (!hp || dt <= 0) return;
-    for (const it of ITEMS) if (!it.taken && Math.hypot(hp.x - it.at[0], hp.z - it.at[1]) < 1.8) {
+    for (const it of ITEMS) if (!it.taken && (!it.hidden || !H.isOpen) && Math.hypot(hp.x - it.at[0], hp.z - it.at[1]) < 1.8) {
       it.taken = true; H.fold(it.h, false); HERO.doll?.userData.cheer(); it.beacon?.out(); fx.spawn([it.at[0], 1.4, it.at[1]], { count: 26 });
       toast(`${it.name}! (${got()}/${ITEMS.length})`); renderList();
     }
