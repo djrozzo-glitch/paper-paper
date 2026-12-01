@@ -501,7 +501,7 @@ if (!flags.TEST) {
   life.fallers({ count: 28, cut: 'petal', colors: [C.blossom, '#f6d6de', C.cream], size: [0.16, 0.24], land: 9, fall: [0.5, 0.9] });
   life.flyers({ count: 18, colors: ['#fff2a8', '#ffe07a'], glow: 1, anchors: LIFE.flowers.slice(0, 14), roam: 2.4, height: [0.4, 1.6], day: 0.4, night: 1 });
   life.flyers({ count: 6, colors: [C.lilac, '#f3e6c8'], anchors: LIFE.flowers.slice(0, 6), roam: 1.4, day: 1, night: 0.3 });
-  life.puffs({ at: LIFE.chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.2, 0.42], colors: ['#ece2d6', '#e2d8e6'], day: 1, night: 1 });
+  life.puffs({ at: LIFE.chimneys, perEmitter: 2, life: 3.5, rise: 0.45, size: [0.12, 0.24], colors: ['#ece2d6', '#e2d8e6'], day: 1, night: 1 });
   life.flock({ size: 4, height: 3.6, colors: ['#3a2c48', '#4a3a58'], every: 22, day: 0.6, night: 1 });
   life.cloudShadows({ count: 3 });
   for (const [h, behaviour] of LIFE.creatures) life.critter(h.group, { behaviour, hero: H.hero?.group.position, walk: H.walk, roam: 1.2 });
@@ -596,7 +596,8 @@ if (!flags.TEST) {
     }
     const b = document.getElementById('bookBtn'); if (b) b.textContent = open ? 'Сложить книгу' : 'Раскрыть книгу';
   });
-  document.getElementById('bookBtn')?.addEventListener('click', () => H.setOpen(!H.isOpen));
+  document.getElementById('bookBtn')?.addEventListener('click', () => H.toggleBook());
+  if (matchMedia('(pointer: coarse)').matches) H.tapToFold = false;   // on phones only the button folds the book: stray taps did
   H.onStep((t, dt) => { live = live.filter((f) => f(t, Math.max(0, dt))); });
   const fx = life.bursts({ capacity: 200, cut: 'confetti', colors: [C.gold, C.lilac, C.cream, C.crystal, C.blossom], glow: 1 });
 
@@ -607,7 +608,7 @@ if (!flags.TEST) {
   const got = () => ITEMS.filter((i) => i.taken).length;
   const renderList = () => {
     ui.list.innerHTML = ITEMS.map((i) => `<li class="${i.taken ? 'got' : ''}"><i style="--c:${i.col}"></i>${i.name}</li>`).join('');
-    ui.goal.textContent = state.done ? 'Зелье сварено. Деревня сияет!' : !state.met ? 'Найди волшебника у башни на северо-западе' : got() === ITEMS.length ? 'Всё собрано — неси волшебнику!' : `Собрано ${got()} из ${ITEMS.length}`;
+    ui.goal.textContent = state.done ? 'Зелье сварено!' : !state.met ? 'Найди волшебника у башни' : got() === ITEMS.length ? 'Всё собрано — к волшебнику!' : `Собрано ${got()} из ${ITEMS.length}`;
   };
   let toastT = 0;
   const toast = (msg) => { if (!ui.toast) return; ui.toast.textContent = msg; ui.toast.classList.add('on'); toastT = 2.6; };
@@ -615,14 +616,14 @@ if (!flags.TEST) {
   const close = () => { ui.dlg.hidden = true; state.dismissed = true; };
   const talk = () => {
     if (state.done) return say('Звёздное зелье готово, и Thimblewick снова светится. Спасибо, юный маг!', 'Сыграть ещё раз', () => location.reload());
-    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Для звёздного зелья мне нужны восемь вещей. Пять светятся по деревне: <b>лунный кристалл, звёздная поганка, золотая тыква, перо совы и фонарь-плод</b>. А три спрятаны под домами и башней — их видно, только если <b>сложить книгу</b>: тогда дома ложатся, и по страницам можно пройти куда угодно.', 'Уже иду!', close); }
-    if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}: ` + left.map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + '.', 'Понял', close); }
+    if (!state.met) { state.met = true; renderList(); return say('Ах, путник! Я — волшебник Мелвин. Мне нужны восемь вещей для зелья. Пять светятся по деревне, а три спрятаны под домами — их видно, только если <b>сложить книгу</b>.', 'Уже иду!', close); }
+    if (got() < ITEMS.length) { const left = ITEMS.filter((i) => !i.taken); return say(`Ещё ${left.length}. ` + left.slice(0, 2).map((i) => `<b>${i.name}</b> — ${i.hint}`).join('; ') + (left.length > 2 ? '; остальное — потом.' : '.'), 'Понял', close); }
     state.done = true; renderList();
     say('Всё здесь! Смотри — <i>звёзды, в котёл!</i>', 'Ура!', close);
     state.fireworks = 7; HERO.doll?.userData.cheer(); H.mixMood('night'); life.setNight(1);
     for (const b of document.querySelectorAll('.moods button[data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === 'night'));
   };
-  ui.btn.onclick = close; renderList(); $('quest').hidden = false;
+  ui.btn.onclick = close; renderList(); $('quest').hidden = false; if (innerWidth > 900 && !matchMedia('(pointer: coarse)').matches) $('quest').open = true;
 
   H.onStep((t, dt) => {
     const hp = H.hero?.group.position; if (!hp || dt <= 0) return;
@@ -644,14 +645,18 @@ if (!flags.TEST) {
   if (stick && matchMedia('(pointer: coarse)').matches) {
     stick.hidden = false; let id = null;
     const move = (e) => { const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
-      const a = Math.atan2(dy, dx); knob.style.transform = `translate(${Math.cos(a) * m * 30}px, ${Math.sin(a) * m * 30}px)`;
+      const a = Math.atan2(dy, dx); knob.style.transform = `translate(${Math.cos(a) * m * 33}px, ${Math.sin(a) * m * 33}px)`;
       window.__papercraft?.steer(m > 0.2 ? Math.cos(a) : 0, m > 0.2 ? Math.sin(a) : 0); };
-    stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); move(e); e.stopPropagation(); });
+    stick.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; stick.setPointerCapture(id); move(e); e.stopPropagation(); });
+    // iOS: stop the page from scrolling, bouncing or swiping back while a finger is on the scene or the stick
+    for (const ev of ['touchstart', 'touchmove']) stick.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('#dlg, #quest')) e.preventDefault(); }, { passive: false });
     stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
     const end = () => { id = null; knob.style.transform = ''; window.__papercraft?.steer(null); };
-    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end); stick.addEventListener('lostpointercapture', end);
   }
 }
 
 H.start();
+window.__H = H;
 document.getElementById('loading')?.remove();

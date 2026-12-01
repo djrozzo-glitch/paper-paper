@@ -587,17 +587,25 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     };
     // H.foldRule(handle, open) -> true | false | null: a piece that stays up (or down) whatever the book does; null = follow
     // the book. H.onBook(fn): fn(open) runs each time the book opens or closes (click, toggle or setOpen)
+    let bookAt = -9, settleAt = Infinity;
     function setOpen(open) {
-      up = open; H.isOpen = open;
+      up = open; H.isOpen = open; bookAt = time; settleAt = time + 2.8;
       const maxOrder = hinges.length ? Math.max(...hinges.map((h) => h.order)) : 0;
       for (const h of hinges) {
         const k = open ? h.order : maxOrder - h.order, want = H.foldRule?.(h, open) ?? open;
         if (want !== open && h.open === (want ? 1 : 0) && !h.pending) continue;   // already where it should stay
-        fold(h, want, 0.1 + k * (open ? 0.09 : 0.045) + h.jit);   // fixed per-piece jitter: replays are identical
+        fold(h, want, 0.1 + (k / (maxOrder || 1)) * (open ? 1.8 : 1.1) + h.jit);   // the whole book within ~2 s; fixed jitter: replays are identical
       }
       for (const fn of H._bookHooks) fn(open);
     }
     H.fold = fold; H.setOpen = setOpen;
+    // one toggle per gesture: a second tap while the book is still moving is ignored (rapid taps left it half folded)
+    H.toggleBook = () => { if (time - bookAt < 1.2) return false; setOpen(!up); return true; };
+    // when a fold has had time to finish, every piece that is not where the book wants it is sent there
+    const settleBook = () => { settleAt = Infinity;
+      for (const h of hinges) { const want = (H.foldRule?.(h, up) ?? up) ? 1 : 0;
+        if (h.pending) continue;
+        if (h.open !== want || Math.abs(h.p - want) > 0.25) { h.open = want; if (h.spring.set) h.spring.set(want); else h.spring.target = want; } } };
 
     // camera: looking down into the world (40-55 deg), long lens, gentle drift; drag to look around
     let drag = null;
@@ -609,7 +617,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       view.tyaw = THREE.MathUtils.clamp(view.tyaw - e.movementX * 0.15, -12, 12);      // the world is filled where the camera
       view.tpitch = THREE.MathUtils.clamp(view.tpitch + e.movementY * 0.12, 40, 55);  // looks; never so low the far edge shows
     });
-    addEventListener('pointerup', () => { if (drag && drag.moved < 6 && autoOpen && !H.cameraController) setOpen(!up); drag = null; });
+    addEventListener('pointerup', () => { if (drag && drag.moved < 6 && autoOpen && !H.cameraController && H.tapToFold !== false) H.toggleBook(); drag = null; });
 
     // walking (?walk): WASD / arrows move the hero over the walk field; the camera follows and refits the shadow map.
     // Movement as the source game moves its player: velocity approaches the wanted one at a constant rate (a snappy
@@ -821,6 +829,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       }
       if (focusBlend < 1) focusBlend = Math.min(1, focusBlend + dt / 0.6);
       for (const c of H.cues) if (!c.done && time >= c.t) { c.done = true; c.fn(time); }
+      if (time >= settleAt) settleBook();
       for (const fn of H.stepHooks) fn(time, dt);
       if (H.cameraController && !looking) {
         post.focus.copy(target);
@@ -968,7 +977,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // capture hook: restart() folds everything flat and replays from t = 0, so step(0.8) is a true mid-rise frame;
     // step(sec) advances a fixed clock (stops the real-time loop) and renders
     window.__papercraft = { step(sec, fps = 60) { auto = false; const n = Math.max(1, Math.round(sec * fps)); for (let i = 0; i < n; i++) step(sec / n); render(); return time; }, restart,
-      resume() { last = performance.now(); auto = true; }, toggle: () => setOpen(!up), setOpen, post, scene, camera, pieces: hinges.length, walk, view, target, heroPos,
+      resume() { last = performance.now(); auto = true; }, toggle: () => H.toggleBook(), setOpen, post, scene, camera, pieces: hinges.length, walk, view, target, heroPos,
       get time() { return time; },
       get flapEvents() { return flapEvents; },
       /** Offline audio render for capture.py --audio: synthesises recorded paper flaps + optional H.setMusicRenderer() score into base64 16-bit WAVs. */
